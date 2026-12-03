@@ -175,11 +175,6 @@ async def test_uart(dut):
         if j != 4:
             await start_nops(dut)
 
-    # Test Debug UART TX
-    #uart_byte = 0x5A
-    #await send_instr(dut, InstructionADDI(x1, x0, uart_byte).encode())
-    #await read_byte(dut, x1, uart_byte)
-
     logger.info("Done!")
 
 @cocotb.test()

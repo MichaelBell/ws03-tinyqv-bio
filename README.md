@@ -121,13 +121,16 @@ If MTIME is after MTIMECMP (by less than 2^30 microseconds to deal with wrap), t
 
 ### GPIO
 
+The GPIO registers below support byte, halfword and word accesses at naturally aligned addresses.
+Writes update only the addressed byte lanes.
+
 | Register | Address | Description |
 | -------- | ------- | ----------- |
-| OUT | 0x8000040 (RW) | Control for GPIO 16-0 if the GPIO peripheral is selected |
-| IN  | 0x8000044 (R) | Reads the current state of GPIO 16-0 |
-| OE  | 0x8000048 (RW) | Output enable for GPIO 16-0. Default on for GPIO 16 and 7-0. |
-| PULL_UP | 0x800004c (RW) | Pull up for GPIO 16-0. |
-| PULL_DOWN | 0x8000050 (RW) | Pull down for GPIO 16-0. |
+| OUT | 0x8000040 (RW) | Control for GPIO 31-0 if the GPIO peripheral is selected |
+| IN  | 0x8000044 (R) | Reads the current state of GPIO 31-0 |
+| OE  | 0x8000048 (RW) | Output enable for GPIO 31-0. Defaults off. |
+| PULL_UP | 0x800004C (RW) | Pull up for GPIO 31-0. |
+| PULL_DOWN | 0x8000050 (RW) | Pull down for GPIO 31-0. |
 
 ### UART
 

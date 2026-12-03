@@ -255,3 +255,30 @@ async def test_dc(dut):
     assert await tqv.read_reg(0) == 4
     assert await tqv.read_reg(1) == tx_data
     assert await tqv.read_reg(2) == 15
+
+
+@cocotb.test()
+async def test_queued_byte_control(dut):
+    tqv = TinyQV(dut, PERIPHERAL_NUM)
+    await tqv.reset(gpio_outputs=SPI_OUTPUTS)
+
+    # Leave time for MMIO accesses while the first byte is on the wire.
+    divider = 64
+    await tqv.write_reg(4, divider - 1)
+    await tqv.write_reg(0, 0)
+    await tqv.write_reg(1, 0xA5, False)
+    first = cocotb.start_soon(
+        transfer_byte(dut, 0xA5, 0x12, divider=divider, end_txn=False)
+    )
+
+    # Queue a byte with DC high that will release CS, then clear both flags.
+    await tqv.write_reg(0, 0xC)
+    await tqv.write_reg(1, 0x5A)
+    assert await tqv.read_reg(0) == 0xF
+    await tqv.write_reg(0, 0)
+    assert await tqv.read_reg(0) == 0x3
+
+    await first
+    await transfer_byte(dut, 0x5A, 0x34, divider=divider, start_txn=False, dc=1)
+    assert await tqv.read_reg(0) == 0
+    assert await tqv.read_reg(2) == 0x34
