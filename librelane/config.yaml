@@ -83,6 +83,20 @@ VERILOG_FILES:
 - dir::../src/user_peripherals/vga_gfx/peripheral.v
 - dir::../src/user_peripherals/vga_gfx/vga_timing.v
 - dir::../src/user_peripherals/vga_gfx/latch_config.v
+- dir::../src/user_peripherals/pwl_synth/pwl_synth.sv
+- dir::../src/user_peripherals/pwl_synth/pwl_synth_memory.sv
+- dir::../src/user_peripherals/pulse_transmitter/peripheral.v
+- dir::../src/user_peripherals/pulse_transmitter/carrier.v
+- dir::../src/user_peripherals/pulse_transmitter/countdown_timer.v
+- dir::../src/user_peripherals/pulse_transmitter/delay_1.v
+- dir::../src/user_peripherals/pulse_transmitter/delay_2.v
+- dir::../src/user_peripherals/pulse_transmitter/simple_falling_edge_detector.v
+- dir::../src/user_peripherals/pulse_transmitter/simple_rising_edge_detector.v
+- dir::../src/user_peripherals/ubcd/ascii.v
+- dir::../src/user_peripherals/ubcd/cistercian.v
+- dir::../src/user_peripherals/ubcd/kaktovik.v
+- dir::../src/user_peripherals/ubcd/peripheral.v
+- dir::../src/user_peripherals/ubcd/ubcd.v
 
 # Enable plugin for better SystemVerilog support
 # USE_SLANG: True

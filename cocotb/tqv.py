@@ -22,7 +22,7 @@ class TinyQV:
     def __init__(self, dut, peripheral_num):
         self.dut = dut
         self.peripheral_num = peripheral_num
-        if 0 <= peripheral_num < 5:
+        if 0 <= peripheral_num < 8:
             self.base_address = peripheral_num * 0x40
         elif 16 <= peripheral_num < 20:
             self.base_address = 0x400 + (peripheral_num - 16) * 0x10
@@ -61,6 +61,9 @@ class TinyQV:
             for gpio in reversed(range(gpio_count))
         )
         await chip_top_utils.start_nops(self.dut)
+
+    async def terminate(self):
+        await chip_top_utils.stop_nops()        
 
     async def _write_reg(self, reg, value, store, sync):
         await chip_top_utils.stop_nops()

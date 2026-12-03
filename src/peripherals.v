@@ -54,7 +54,7 @@ module tinyQV_peripherals #(
     output [7:2] user_interrupts  // User peripherals get interrupts 2-6
 );
 
-    localparam NUM_USER_PERI = 6;
+    localparam NUM_USER_PERI = 8;
     localparam NUM_SIMPLE_PERI = 4;
 
     // Registered data out to TinyQV
@@ -274,18 +274,12 @@ module tinyQV_peripherals #(
     // --------------------------------------------------------------------- //
     // Full interface peripherals
 
-    tqvp_usb_cdc #(.NUM_GPIO(NUM_GPIO)) i_usb_cdc_peri04 (
+    tqvp_hx2003_pulse_transmitter #(.NUM_GPIO(NUM_GPIO)) i_user_peri04(
         .clk(clk),
         .rst_n(rst_n_rebuf),
 
-        .usb_dp_in(usb_dp_in),
-        .usb_dn_in(usb_dn_in),
-
-        .usb_dp_out(usb_dp_out),
-        .usb_dn_out(usb_dn_out),
-        .usb_pu_out(usb_pu_out),
-
-        .usb_tx_en(usb_tx_en),
+        .ui_in(gpio_in),
+        .uo_out(uo_out_from_user_peri[4]),
 
         .address(addr_in[5:0]),
         .data_in(data_in),
@@ -298,11 +292,10 @@ module tinyQV_peripherals #(
 
         .user_interrupt(user_interrupts[4])
     );
-    assign uo_out_from_user_peri[4] = '0;
 
-    tqvp_rebelmike_vga_gfx i_user_peri05 (
+    tqvp_toivoh_pwl_synth #(.NUM_GPIO(NUM_GPIO)) i_user_peri05 (
         .clk(clk),
-        .rst_n(rst_n_rebuf),
+        .rst_n(rst_n_rebuf_negedge),
 
         .ui_in(gpio_in),
         .uo_out(uo_out_from_user_peri[5]),
@@ -319,7 +312,50 @@ module tinyQV_peripherals #(
         .user_interrupt(user_interrupts[5])
     );    
 
-    assign user_interrupts[7:6] = 2'b00;
+    tqvp_rebelmike_vga_gfx i_user_peri06 (
+        .clk(clk),
+        .rst_n(rst_n_rebuf),
+
+        .ui_in(gpio_in),
+        .uo_out(uo_out_from_user_peri[6]),
+
+        .address(addr_in[5:0]),
+        .data_in(data_in),
+
+        .data_write_n(data_write_n    | {2{~peri_user[6]}}),
+        .data_read_n(data_read_n_peri | {2{~peri_user[6]}}),
+
+        .data_out(data_from_user_peri[6]),
+        .data_ready(data_ready_from_user_peri[6]),
+
+        .user_interrupt(user_interrupts[6])
+    );    
+
+    tqvp_usb_cdc #(.NUM_GPIO(NUM_GPIO)) i_usb_cdc_peri07 (
+        .clk(clk),
+        .rst_n(rst_n_rebuf),
+
+        .usb_dp_in(usb_dp_in),
+        .usb_dn_in(usb_dn_in),
+
+        .usb_dp_out(usb_dp_out),
+        .usb_dn_out(usb_dn_out),
+        .usb_pu_out(usb_pu_out),
+
+        .usb_tx_en(usb_tx_en),
+
+        .address(addr_in[5:0]),
+        .data_in(data_in),
+
+        .data_write_n(data_write_n    | {2{~peri_user[7]}}),
+        .data_read_n(data_read_n_peri | {2{~peri_user[7]}}),
+
+        .data_out(data_from_user_peri[7]),
+        .data_ready(data_ready_from_user_peri[7]),
+
+        .user_interrupt(user_interrupts[7])
+    );
+    assign uo_out_from_user_peri[7] = '0;
 
     // --------------------------------------------------------------------- //
     // Byte interface peripherals
@@ -339,7 +375,7 @@ module tinyQV_peripherals #(
         .data_out(data_from_simple_peri[0])
     );
 
-    tqvp_byte_empty #(.NUM_GPIO(NUM_GPIO)) i_simple_peri17 (
+    tqvp_rebeccargb_universal_decoder #(.NUM_GPIO(NUM_GPIO)) i_simple_peri17 (
         .clk(clk),
         .rst_n(rst_n_rebuf),
 

@@ -74,8 +74,18 @@ jobs:
           sudo du -hs /nix/store/* | sort -h | tail -n 10
           sudo tree /nix/store/*-librelane || true
       - name: Run RTL simulation
+        env:
+          COCOTB_TEST_MODULES: >-
+            test_chip_top,
+            user_peripherals.gpio,
+            user_peripherals.spi,
+            user_peripherals.uart,
+            user_peripherals.game_pmod,
+            user_peripherals.pulse_transmitter.test,
+            user_peripherals.pwl_synth.test,
+            user_peripherals.ubcd.test
         run: |
           nix develop --command make sim
-          # cocotb also returns 0 upon failure
-          # check the simulation results
-          ! grep failure cocotb/sim_build/results.xml
+          # Cocotb can exit successfully even when tests fail.
+          test -s cocotb/sim_build/results.xml
+          ! grep -q '<failure' cocotb/sim_build/results.xml

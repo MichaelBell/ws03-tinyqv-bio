@@ -20,4 +20,7 @@ All categories arranged alphabetically.
 
 ## TinyQV Peripherals
 
+* [Han](https://github.com/HX2003)
 * [Matt Venn](https://github.com/mattvenn)
+* [Rebecca G. Bettencourt](https://github.com/RebeccaRGB)
+* [Toivo Henningsson](https://github.com/toivoh)

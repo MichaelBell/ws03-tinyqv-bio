@@ -105,9 +105,9 @@ module tqvp_game_pmod #( parameter NUM_GPIO = 8 )(
     gamepad_pmod_driver i_driver(
         .rst_n(rst_n),
         .clk(clk),
-        .pmod_data(ui_in[5]),
-        .pmod_clk(ui_in[4]),
-        .pmod_latch(ui_in[3] & enable),
+        .pmod_data(ui_in[6]),
+        .pmod_clk(ui_in[5]),
+        .pmod_latch(ui_in[4] & enable),
         .data_reg(game_pmod_data)
     );
 
@@ -148,6 +148,6 @@ module tqvp_game_pmod #( parameter NUM_GPIO = 8 )(
     // List all unused inputs to prevent warnings
     // data_read_n is unused as none of our behaviour depends on whether
     // registers are being read.
-    wire _unused = &{data_read_n, data_in[31:1], ui_in[2:0], 1'b0};
+    wire _unused = &{data_read_n, data_in[31:1], ui_in[NUM_GPIO-1:7], ui_in[3:0], 1'b0};
 
 endmodule
