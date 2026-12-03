@@ -17,7 +17,10 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
     input core_enable,
 
     // APB interface
+    // The RAM window mirrors addresses above the implemented RAM size.
+    /* verilator lint_off UNUSEDSIGNAL */
     input  [12:0] paddr,
+    /* verilator lint_on UNUSEDSIGNAL */
     input         psel,
     input         penable,
     input         pwrite,
@@ -32,7 +35,7 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
     input  [31:0] gpio_in,
 
     output wire [31:0] fifo_wdata,
-    output reg  [3:0]  fifo_wr,
+    output wire [3:0]  fifo_wr_req,
     output wire [3:0]  fifo_rd,
 
     input  [31:0]      fifo_rdata_0,
@@ -40,7 +43,7 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
     input  [31:0]      fifo_rdata_2,
     input  [31:0]      fifo_rdata_3,
     input  [3:0]       fifo_readable,
-    input  [3:0]       fifo_writable,
+    input  [3:0]       fifo_wr_grant,
 
     input  [31:0]      event_flags,
     output reg [23:0]  event_flags_set,
@@ -50,7 +53,8 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
 
 );
 
-    wire [31:0] femto_addr;
+    wire [RAM_WIDTH-1:0] femto_addr;
+    wire [31:RAM_WIDTH] unused_femto_addr_hi;
     wire [31:0] femto_wdata;
     wire [31:0] femto_rdata;
     wire  [3:0] femto_mask;
@@ -64,11 +68,13 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
     wire [RAM_WIDTH-1:0] ram_addr;
     wire [31:0] ram_wdata;
     wire [31:0] ram_rdata;
+    wire [31:0] ram_held_rdata;
     wire  [3:0] ram_mask;
     wire        ram_half;
     wire        ram_wstrb;
     wire        ram_rstrb;
     wire        ram_rinstr;
+    wire        ram_rhold;
     wire        ram_rbusy;
     wire        ram_wbusy;
 
@@ -81,11 +87,10 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
     wire        femto_rd_write;
     wire        femto_rs1_read;
     wire        femto_rs2_read;
-    reg        femto_reg_wbusy;
-    reg         femto_reg_rbusy;
+    wire        femto_read_operands;
+    wire        femto_reg_wbusy;
+    wire        femto_reg_rbusy;
 
-    reg femto_rs1_read_waiting;
-    reg femto_rs2_read_waiting;
     reg femto_rd_write_waiting;
 
     // Maybe move these into the femto BIO reg file to allow
@@ -93,11 +98,13 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
     reg [31:0] gpio_action_mask;
     reg [31:0] event_mask;
 
+    wire femto_rst_n = rst_n & (core_enable || femto_wbusy);
+
     FemtoRV32 #(.PC_WIDTH(RAM_WIDTH)) i_femtorv(
         .clk(clk),
-        .resetn(rst_n & core_enable),
+        .resetn(femto_rst_n),
 
-        .mem_addr(femto_addr),
+        .mem_addr({unused_femto_addr_hi, femto_addr}),
         .mem_wdata(femto_wdata),
         .mem_wstrb(femto_wstrb),
         .mem_mask(femto_mask),
@@ -115,8 +122,9 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
         .rs1_rdata(femto_rs1_rdata),
         .rs2_rdata(femto_rs2_rdata),
         .rd_write(femto_rd_write),   // asserted if the destination register is being written
-        .rs1_read(femto_rs1_read),   // asserted if source register 1 is being read
-        .rs2_read(femto_rs2_read),   // asserted if source register 2 is being read
+        .rs1_read(femto_rs1_read),
+        .rs2_read(femto_rs2_read),
+        .read_operands(femto_read_operands),
         .reg_wbusy(femto_reg_wbusy),  // asserted while register write should block
         .reg_rbusy(femto_reg_rbusy)   // asserted while register read should block
     );
@@ -126,7 +134,7 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
         .rst_n(rst_n),
 
         .paddr(paddr[RAM_WIDTH-1:0]),
-        .psel(psel & paddr[12]),
+        .psel(psel),
         .penable(penable),
         .pwrite(pwrite),
         .pwdata(pwdata),
@@ -137,7 +145,7 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
         .core_rinstr(femto_rinstr),
         .core_wstrb(femto_wstrb),
         .core_mask(femto_mask),
-        .core_addr(femto_addr[RAM_WIDTH-1:0]),
+        .core_addr(femto_addr),
         .core_half(femto_half),
         .core_rbusy(femto_rbusy),
         .core_wbusy(femto_wbusy),
@@ -146,6 +154,7 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
 
         .ram_rstrb(ram_rstrb),
         .ram_rinstr(ram_rinstr),
+        .ram_rhold(ram_rhold),
         .ram_wstrb(ram_wstrb),
         .ram_mask(ram_mask),
         .ram_addr(ram_addr),
@@ -153,7 +162,8 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
         .ram_rbusy(ram_rbusy),
         .ram_wbusy(ram_wbusy),
         .ram_wdata(ram_wdata),
-        .ram_rdata(ram_rdata)
+        .ram_rdata(ram_rdata),
+        .ram_held_rdata(ram_held_rdata)
     );
 
     femto_ram #(.RAM_WIDTH(RAM_WIDTH)) i_femtoram (
@@ -166,6 +176,7 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
         .rst_n(rst_n),
         .rstrb(ram_rstrb),
         .rinstr(ram_rinstr),
+        .rhold(ram_rhold),
         .wstrb(ram_wstrb),
         .mask(ram_mask),
         .addr(ram_addr),
@@ -173,12 +184,13 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
         .rbusy(ram_rbusy),
         .wbusy(ram_wbusy),
         .data_in(ram_wdata),
-        .data_out(ram_rdata)
+        .data_out(ram_rdata),
+        .held_data_out(ram_held_rdata)
     );
 
     reg [29:0] clk_count;
     always @(posedge clk) begin
-        if (!rst_n)
+        if (!femto_rst_n)
             clk_count <= 30'b0;
         else if (core_enable)
             clk_count <= clk_count + 1;
@@ -219,61 +231,37 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
         end
     end
 
-    always @(*) begin
-        femto_reg_rbusy = 1'b0;
-        if (femto_rs1_read_waiting || femto_rs1_read) begin
-            case (femto_rs1_id)
-            5'd16: femto_reg_rbusy = femto_reg_rbusy || !fifo_readable[0];
-            5'd17: femto_reg_rbusy = femto_reg_rbusy || !fifo_readable[1];
-            5'd18: femto_reg_rbusy = femto_reg_rbusy || !fifo_readable[2];
-            5'd19: femto_reg_rbusy = femto_reg_rbusy || !fifo_readable[3];
-            5'd30: femto_reg_rbusy = femto_reg_rbusy || ((event_flags & event_mask) == 0);
-            default: ;
-            endcase
-        end
-        if (femto_rs2_read_waiting || femto_rs2_read) begin
-            case (femto_rs2_id)
-            5'd16: femto_reg_rbusy = femto_reg_rbusy || !fifo_readable[0];
-            5'd17: femto_reg_rbusy = femto_reg_rbusy || !fifo_readable[1];
-            5'd18: femto_reg_rbusy = femto_reg_rbusy || !fifo_readable[2];
-            5'd19: femto_reg_rbusy = femto_reg_rbusy || !fifo_readable[3];
-            5'd30: femto_reg_rbusy = femto_reg_rbusy || ((event_flags & event_mask) == 0);
-            default: ;
-            endcase
-        end
-    end
+    wire rd_write_in_progress = femto_rd_write || femto_rd_write_waiting;
 
-    always @(*) begin
-        femto_reg_wbusy = 1'b0;
-        if (femto_rd_write_waiting || femto_rd_write) begin
-            case (femto_rd_id)
-            5'd16: femto_reg_wbusy = !fifo_writable[0];
-            5'd17: femto_reg_wbusy = !fifo_writable[1];
-            5'd18: femto_reg_wbusy = !fifo_writable[2];
-            5'd19: femto_reg_wbusy = !fifo_writable[3];
-            5'd20: femto_reg_wbusy = !quantum;
-            default: femto_reg_wbusy = 1'b0;
-            endcase
-        end
-    end
+    wire rs1_fifo_read = femto_rs1_read && femto_rs1_id[4:2] == 3'b100;
+    wire rs2_fifo_read = femto_rs2_read && femto_rs2_id[4:2] == 3'b100;
+    wire [3:0] rs1_fifo = rs1_fifo_read ? (4'b0001 << femto_rs1_id[1:0]) : 4'b0;
+    wire [3:0] rs2_fifo = rs2_fifo_read ? (4'b0001 << femto_rs2_id[1:0]) : 4'b0;
+    wire [3:0] fifo_read_req = rs1_fifo | rs2_fifo;
+    wire event_read = (femto_rs1_read && femto_rs1_id == 5'd30) ||
+                      (femto_rs2_read && femto_rs2_id == 5'd30);
+    assign femto_reg_rbusy = (|(fifo_read_req & ~fifo_readable)) ||
+                             (event_read && ((event_flags & event_mask) == 0));
+    assign fifo_rd = {4{femto_read_operands}} & fifo_read_req;
+
+    wire fifo_write = core_enable && rd_write_in_progress && femto_rd_id[4:2] == 3'b100;
+    assign fifo_wr_req = fifo_write ? (4'b0001 << femto_rd_id[1:0]) : 4'b0000;
+    assign femto_reg_wbusy = (fifo_write && !(|fifo_wr_grant)) ||
+                             (rd_write_in_progress && femto_rd_id == 5'd20 && !quantum);
+    assign fifo_wdata = femto_rd_wdata;
 
     always @(posedge clk) begin
-        if (!rst_n) begin
-            femto_rs1_read_waiting <= 1'b0;
-            femto_rs2_read_waiting <= 1'b0;
+        if (!femto_rst_n)
             femto_rd_write_waiting <= 1'b0;
-        end else begin
-            femto_rs1_read_waiting <= (femto_rs1_read || femto_rs1_read_waiting) && femto_reg_rbusy;
-            femto_rs2_read_waiting <= (femto_rs2_read || femto_rs2_read_waiting) && femto_reg_rbusy;
-            femto_rd_write_waiting <= (femto_rd_write || femto_rd_write_waiting) && femto_reg_wbusy;
-        end
+        else
+            femto_rd_write_waiting <= rd_write_in_progress && femto_reg_wbusy;
     end
 
     wire [31:0] masked_gpio_set = femto_rd_wdata & gpio_action_mask;
     wire [31:0] masked_gpio_clear = ~femto_rd_wdata & gpio_action_mask;
 
     always @(posedge clk) begin
-        if (!rst_n) begin
+        if (!femto_rst_n) begin
             gpio_action_mask <= 32'b0;
             event_mask <= 32'b0;
         end
@@ -296,18 +284,11 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
         gpio_mask_out = 32'b0;
         gpio_set_out = 1'b0;
         gpio_set_oe = 1'b0;
-        fifo_wr = 4'b0;
         event_flags_set = 24'b0;
         event_flags_clr = 24'b0;
 
-        if (femto_rd_write || femto_rd_write_waiting)
+        if (rd_write_in_progress)
         case (femto_rd_id)
-            // x16-x19 - FIFO write
-            5'd16: fifo_wr = 4'b0001;
-            5'd17: fifo_wr = 4'b0010;
-            5'd18: fifo_wr = 4'b0100;
-            5'd19: fifo_wr = 4'b1000;
-
             // x21 write: (x26 & x21) -> gpio pins
             5'd21: begin
                 gpio_data_out = femto_rd_wdata;
@@ -350,9 +331,5 @@ module femto_bio_core #(parameter RAM_WIDTH=11, CORE_ID=0) (
             default: ;
         endcase
     end
-
-    assign fifo_wdata = femto_rd_wdata;
-    assign fifo_rd = ({4{(femto_rs1_read || femto_rs1_read_waiting) && !femto_reg_rbusy}} & {femto_rs1_id == 5'd19, femto_rs1_id == 5'd18, femto_rs1_id == 5'd17, femto_rs1_id == 5'd16}) |
-                     ({4{(femto_rs2_read || femto_rs2_read_waiting) && !femto_reg_rbusy}} & {femto_rs2_id == 5'd19, femto_rs2_id == 5'd18, femto_rs2_id == 5'd17, femto_rs2_id == 5'd16});
 
 endmodule

@@ -4,7 +4,7 @@ This is a version of TinyQV with 4 BIO cores for Wafer Space.
 
 TinyQV is an RV32EC SoC.  It executes instructions directly from a QSPI flash (e.g. WS25Q128JVSIQ), and uses one or two QSPI APS6404 PSRAMs for RAM.
 
-Femto BIO is a successor to [Baochip's BIO](https://baochip.github.io/baochip-1x/ch02-00-bio-overview.html), switching to a simpler RISC-V core based on [FemtoRV](https://github.com/BrunoLevy/learn-fpga/tree/master/FemtoRV).  The design goal of this is predictable performance of 2 clocks per instruction (except branches), which is roughly twice as fast (per clock) as Baochip BIO.
+[Femto BIO](https://github.com/MichaelBell/femto-bio) is a successor to [Baochip's BIO](https://baochip.github.io/baochip-1x/ch02-00-bio-overview.html), switching to a simpler RISC-V core based on [FemtoRV](https://github.com/BrunoLevy/learn-fpga/tree/master/FemtoRV).  The design goal of this is predictable performance of 2 clocks per instruction (except branches), which is roughly twice as fast (per clock) as Baochip BIO.
 
 It also includes:
 
@@ -99,12 +99,13 @@ Testing!!
 | EVENT_SET| 0x9000038 (W)  | 1 bits set the corresponding event bit (23-0). |
 | EVENT_CLR| 0x900003C (W)  | 1 bits clear the corresponding event bit (23-0). |
 | EVENT_STATUS | 0x9000040 (R) | Read event status |
+| EXTCLOCK | 0x9000044 (RW) | Select an external GPIO as the quantum source for each core. |
 | QDIV0    | 0x9000050 (RW) | Quantum divider for BIO core 0. Bits 31-16 are the integer part, 15-8 are fractional. 7-0 are unused. |
 | QDIV1    | 0x9000054 (RW) | Quantum divider for BIO core 1. Bits 31-16 are the integer part, 15-8 are fractional. 7-0 are unused. |
 | QDIV2    | 0x9000058 (RW) | Quantum divider for BIO core 2. Bits 31-16 are the integer part, 15-8 are fractional. 7-0 are unused. |
 | QDIV3    | 0x900005C (RW) | Quantum divider for BIO core 3. Bits 31-16 are the integer part, 15-8 are fractional. 7-0 are unused. |
 
-Event status bits 31-24 are not configurable as in Baochip BIO, they flag FIFO full (31, 29, 27, 25) and empty (30, 28, 26, 24) for each FIFO.
+Event status bits 31-24 are not configurable as in Baochip BIO, they flag FIFO full (31, 29, 27, 25) and empty (30, 28, 26, 24) for FIFOs 3-0.
 
 ### TIME
 
