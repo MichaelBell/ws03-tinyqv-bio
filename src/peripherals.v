@@ -39,6 +39,9 @@ module tinyQV_peripherals #(
     output usb_pu_out,    
     output usb_tx_en,
 
+    output audio_l,
+    output audio_r,
+
     input [10:0]  addr_in,
     input [31:0]  data_in,      // Data in to the peripheral, bottom 8, 16 or all 32 bits are valid on write.
 
@@ -310,7 +313,9 @@ module tinyQV_peripherals #(
         .data_ready(data_ready_from_user_peri[5]),
 
         .user_interrupt(user_interrupts[5])
-    );    
+    );
+    assign audio_l = uo_out_from_user_peri[5][0];
+    assign audio_r = uo_out_from_user_peri[5][1];
 
     tqvp_rebelmike_vga_gfx i_user_peri06 (
         .clk(clk),
