@@ -135,7 +135,7 @@ def chip_top_runner():
 
     runner.test(
         hdl_toplevel=hdl_toplevel,
-        test_module=os.getenv("COCOTB_TEST_MODULES", "test_chip_top"),
+        test_module=os.getenv("COCOTB_TEST_MODULES", "test_chip_top,user_peripherals.gpio"),
         plusargs=plusargs,
         waves=True,
     )
