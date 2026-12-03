@@ -67,6 +67,7 @@ VERILOG_FILES:
 - dir::../src/user_peripherals/uart/uart_rx.v
 - dir::../src/user_peripherals/uart/uart_tx.v
 - dir::../src/user_peripherals/spi.v
+- dir::../src/user_peripherals/game_pmod.v
 - dir::../src/user_peripherals/matt_pwm/matt_pwm.v
 - dir::../src/user_peripherals/matt_pwm/pwm_strobe_gen.v
 - dir::../src/user_peripherals/matt_pwm/pwm.v
@@ -79,6 +80,9 @@ VERILOG_FILES:
 - dir::../src/user_peripherals/usbcdc/phy_tx.v
 - dir::../src/user_peripherals/usbcdc/sie.v
 - dir::../src/user_peripherals/usbcdc/usb_cdc.v
+- dir::../src/user_peripherals/vga_gfx/peripheral.v
+- dir::../src/user_peripherals/vga_gfx/vga_timing.v
+- dir::../src/user_peripherals/vga_gfx/latch_config.v
 
 # Enable plugin for better SystemVerilog support
 # USE_SLANG: True

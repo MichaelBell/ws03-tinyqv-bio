@@ -270,13 +270,19 @@ module tinyQV_top #(
         .pready(bio_pready)
     );
 
+    // Byte and halfword access to BIO is not supported, but don't lock up the bus.
+    // Return all 1's.
+    wire bio_subword_ready = (connect_peripheral == PERI_BIO) &&
+                            (!write_n[1] || !read_n[1]) && !bio_data_ready;
+
     always @(posedge clk) begin
-        if (bio_pready) bio_data_out <= bio_prdata;
-        bio_data_ready <= bio_pready;
+        if (bio_subword_ready) bio_data_out <= 32'hFFFF_FFFF;
+        else if (bio_pready) bio_data_out <= bio_prdata;
+        bio_data_ready <= bio_pready || bio_subword_ready;
     end
 
     always @(*) begin
-        if ({addr[27:6], addr[1:0]} == 24'h800000) 
+        if ({addr[27:6], addr[1:0]} == 24'h800000 && addr[5:3] != 3'b111) 
             connect_peripheral = addr[5:2];
         else if (addr[27:11] == 17'h10000)
             connect_peripheral = PERI_USER;
