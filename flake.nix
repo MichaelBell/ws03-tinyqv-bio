@@ -93,6 +93,7 @@
                 cocotb
                 pytest
                 riscv-model
+                pytest
               ];
           });
         }
