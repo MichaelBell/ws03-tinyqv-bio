@@ -6,4 +6,18 @@ All categories arranged alphabetically.
 > significant portions of the code. See the contributors graph for a full list of
 > human authors.
 
+## Tiny QV
+
+* [Mike Bell](https://github.com/MichaelBell)
+
+## Wafer Space template
+
 * Leo Moser \<leo.moser@pm.me\>
+
+## USB CDC
+
+* [ulixxe](https://github.com/ulixxe)
+
+## TinyQV Peripherals
+
+* [Matt Venn](https://github.com/mattvenn)
