@@ -91,7 +91,7 @@ PAD_WEST: [
     "inputs\\[2\\].pad",
     "inputs\\[1\\].pad",
     "inputs\\[0\\].pad",
-    "bidir\\[49\\].std.pad",
+    prog_clk_pad,
     "bidir\\[48\\].std.pad",
 
     "dvdd_pads\\[4\\].pad", # I/O domain

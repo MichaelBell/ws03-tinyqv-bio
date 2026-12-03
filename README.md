@@ -15,7 +15,6 @@ The design is intended to run at 3v3 at 48MHz.
 
 ## TODO
 
-* Add programming interface as on previous TQVs
 * Add old style SPI on non-quarter slot
 * Document USB CDC (and add docs to TQVE too!)
 
@@ -45,8 +44,12 @@ Testing!!
 | Bidir[44] | USB DN |
 | Bidir[45] | Flash programming MISO |
 | Input[2]  | Flash programming MOSI |
-| Input[3]  | Flash programming CS |
+| Input[3]  | Flash programming CS (active low, pulled up) |
 | Prog_CLK  | Flash programming SCK |
+
+Full and half slots provide the dedicated flash programming pins. Hold `RST_N` low and drive `Input[1]` low to route the programmer's SPI signals to the flash. Return `Input[1]` high before releasing `RST_N` to boot.
+
+On quarter slot the programmer must use the QSPI pins directly, these are released while `RST_N` is low.  The programmer must then Hi-Z the QSPI pins before releasing reset.
 
 ## Address map
 

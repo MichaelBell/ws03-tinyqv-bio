@@ -14,13 +14,11 @@ module tb_top #(
     reg prog_n;
     reg prog_cs;
     reg prog_mosi;
-    wire [3:0] input_PAD;
+    wire [NUM_INPUT_PADS-1:0] input_PAD;
     assign input_PAD = {prog_cs, prog_mosi, prog_n, uart_rx};
     wire uart_tx;
     wire uart_rts;
     wire debug_uart_tx;
-
-    wire prog_miso;
 
     reg [31:0] gpio_in;
     wire [7:0] uio;
@@ -36,11 +34,13 @@ module tb_top #(
     assign uart_tx = bidir_PAD[40];
     assign uart_rts = bidir_PAD[41];
     assign debug_uart_tx = bidir_PAD[42];
-    assign prog_miso = bidir_PAD[43];
 
     wire clk_PAD;
     wire rst_n_PAD;
-    //wire prog_clk_PAD;
+    `ifndef SLOT_0P5X0P5
+    wire prog_clk_PAD;
+    wire prog_miso = bidir_PAD[45];
+    `endif
 
 `ifdef USE_POWER_PINS
   wire VPWR = 1'b1;
@@ -55,7 +55,9 @@ module tb_top #(
 
         .clk_PAD(clk_PAD),
         .rst_n_PAD(rst_n_PAD),
-        //.prog_clk_PAD(prog_clk_PAD),
+        `ifndef SLOT_0P5X0P5
+        .prog_clk_PAD(prog_clk_PAD),
+        `endif
         
         .input_PAD(input_PAD),
         .bidir_PAD(bidir_PAD)

@@ -57,6 +57,11 @@ set_output_delay -min 2 -clock $clocks {bidir_PAD[0] bidir_PAD[1] bidir_PAD[2] b
 # Reset
 set_input_delay 2 -clock $clocks {rst_n_PAD}
 
+set prog_clk_port [get_ports -quiet {prog_clk_PAD}]
+if { [llength $prog_clk_port] > 0 } {
+    set_input_delay 2 -clock $clocks $prog_clk_port
+}
+
 # Input-only pads
 set clk_core_input_ports [get_ports { 
     input_PAD*

@@ -29,11 +29,52 @@ from chip_top_utils import (
     read_byte,
     read_reg,
     send_instr,
+    set_defaults,
     start_nops,
     start_read,
     start_up,
     stop_nops,
 )
+
+
+@cocotb.test(skip=slot == "0p5x0p5")
+async def test_flash_programming(dut):
+    """Check programming SPI passthrough at the pads with the SoC in reset."""
+    await set_defaults(dut)
+    dut.rst_n_PAD.value = 0
+    dut.clk_PAD.value = 0
+    dut.prog_clk_PAD.value = 0
+    dut.prog_cs.value = 1
+    dut.prog_mosi.value = 1
+    dut.qspi_data.value = "ZZZZ"
+    await Timer(20, "ns")
+
+    assert dut.prog_miso.value == "Z"
+    assert dut.bidir_PAD.value[5:4] == "00"
+
+    dut.prog_n.value = 0
+    for pattern in range(16):
+        cs = pattern & 1
+        mosi = (pattern >> 1) & 1
+        sck = (pattern >> 2) & 1
+        miso = (pattern >> 3) & 1
+        dut.prog_cs.value = cs
+        dut.prog_mosi.value = mosi
+        dut.prog_clk_PAD.value = sck
+        dut.qspi_data.value = f"ZZ{miso}Z"
+        await Timer(20, "ns")
+
+        assert dut.bidir_PAD.value[0] == cs
+        assert dut.bidir_PAD.value[1] == mosi
+        assert dut.bidir_PAD.value[3] == sck
+        assert dut.prog_miso.value == miso
+        assert dut.bidir_PAD.value[7:4] == "1111"
+
+    dut.prog_n.value = 1
+    dut.qspi_data.value = "ZZZZ"
+    await Timer(20, "ns")
+    assert dut.prog_miso.value == "Z"
+    assert dut.bidir_PAD.value[5:4] == "00"
 
 
 @cocotb.test()
