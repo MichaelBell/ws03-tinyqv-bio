@@ -277,7 +277,12 @@ module tinyQV_peripherals #(
     // --------------------------------------------------------------------- //
     // Full interface peripherals
 
-    tqvp_hx2003_pulse_transmitter #(.NUM_GPIO(NUM_GPIO)) i_user_peri04(
+    `ifdef SLOT_0P5X0P5
+    tqvp_full_empty
+    `else
+    tqvp_hx2003_pulse_transmitter
+    `endif
+      #(.NUM_GPIO(NUM_GPIO)) i_user_peri04(
         .clk(clk),
         .rst_n(rst_n_rebuf),
 
@@ -380,7 +385,12 @@ module tinyQV_peripherals #(
         .data_out(data_from_simple_peri[0])
     );
 
-    tqvp_rebeccargb_universal_decoder #(.NUM_GPIO(NUM_GPIO)) i_simple_peri17 (
+    `ifdef SLOT_0P5X0P5
+    tqvp_byte_empty
+    `else
+    tqvp_rebeccargb_universal_decoder 
+    `endif
+      #(.NUM_GPIO(NUM_GPIO)) i_simple_peri17 (
         .clk(clk),
         .rst_n(rst_n_rebuf),
 
