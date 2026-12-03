@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import cocotb
-from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles
+from cocotb.triggers import ClockCycles, FallingEdge
 
+from chip_top_tb import slot
 from tqv import TinyQV
 
 # When submitting your design, change this to the peripheral number
@@ -220,3 +220,49 @@ async def test_project(dut):
 		if i == 1: assert dc_read == detune_counter
 
 	assert not await tqv.is_interrupt_asserted()
+
+
+async def read_stereo_pwm_high_clocks(dut, period):
+	left_high = right_high = 0
+	for _ in range(period):
+		await FallingEdge(dut.clk_PAD)
+		pads = dut.bidir_PAD.value
+		left_high += int(pads[46])
+		right_high += int(pads[47])
+	return left_high, right_high
+
+
+@cocotb.test(skip=slot == "0p5x0p5")
+async def test_stereo_audio_pads(dut):
+	"""Check stereo sample playback on Bidir[46] and Bidir[47]."""
+	tqv = TinyQV(dut, PERIPHERAL_NUM)
+	await tqv.reset(gpio_outputs=0)
+
+	pwm_period = 64
+	await tqv.write_hword_reg(0x23, 0b11)  # cfg: stereo_en and stereo_pos_en
+	await ClockCycles(dut.clk_PAD, 4 * pwm_period)
+	# The pads use different PWM duty cycles at silence in stereo mode.
+	silence = await read_stereo_pwm_high_clocks(dut, pwm_period)
+
+	await tqv.write_reg(0x02, 63)  # amp[0]
+	await tqv.write_reg(0x06, 0)  # slope_f[0]: zero mask for sample playback
+
+	orion_wave = (1 << 8) | (1 << 3)  # wf1 and wf0
+	for stereo_pos, active in ((0, 0), (4, 1)):
+		muted = 1 - active
+		await tqv.write_hword_reg(0x0a, orion_wave | (stereo_pos << 4))  # mode[0]
+		for sample in (16, -16):
+			# The Orion Wave multiplies slope_r[0] by 3 modulo 64.
+			await tqv.write_reg(0x04, (sample * 43) & 63)
+			await ClockCycles(dut.clk_PAD, 4 * pwm_period)
+
+			for _ in range(4):
+				high_clocks = await read_stereo_pwm_high_clocks(dut, pwm_period)
+				assert high_clocks[muted] == silence[muted], (
+					f"Bidir[{46 + muted}] changed from {silence[muted]} to {high_clocks[muted]} high clocks"
+				)
+				assert 0 < high_clocks[active] < pwm_period
+				assert (high_clocks[active] - silence[active]) * sample > 0, (
+					f"Bidir[{46 + active}] changed from {silence[active]} to {high_clocks[active]} "
+					f"high clocks with sample {sample}"
+				)

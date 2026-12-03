@@ -34,6 +34,8 @@ module tinyQV_top #(
     output wire       usb_pu_out,    
     output wire       usb_tx_en,
     output wire       debug_uart_txd,
+    output wire       audio_l,
+    output wire       audio_r,
     input  wire       clk,
     input  wire       rst_n
 );
@@ -233,6 +235,9 @@ module tinyQV_top #(
         .usb_dn_out(usb_dn_out),
         .usb_pu_out(usb_pu_out),
         .usb_tx_en(usb_tx_en),
+        
+        .audio_l(audio_l),
+        .audio_r(audio_r),
 
         .addr_in(addr[10:0]),
         .data_in(data_to_write),
