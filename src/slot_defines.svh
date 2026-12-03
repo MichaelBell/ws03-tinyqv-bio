@@ -9,7 +9,7 @@
 
 // Signal pads
 `define NUM_INPUT_PADS 4
-`define NUM_BIDIR_PADS 50
+`define NUM_BIDIR_PADS 49
 `define NUM_ANALOG_PADS 0
 
 `define NUM_BIO_CORES 4
@@ -28,7 +28,7 @@
 
 // Signal pads
 `define NUM_INPUT_PADS 4
-`define NUM_BIDIR_PADS 50
+`define NUM_BIDIR_PADS 49
 `define NUM_ANALOG_PADS 0
 
 `define NUM_BIO_CORES 3
@@ -47,7 +47,7 @@
 
 // Signal pads
 `define NUM_INPUT_PADS 4
-`define NUM_BIDIR_PADS 50
+`define NUM_BIDIR_PADS 49
 `define NUM_ANALOG_PADS 0
 
 `define NUM_BIO_CORES 3

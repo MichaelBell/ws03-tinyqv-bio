@@ -95,7 +95,7 @@ PAD_WEST: [
     "inputs\\[1\\].pad",
     "inputs\\[0\\].pad",
     
-    "bidir\\[49\\].std.pad",
+    prog_clk_pad,
     "bidir\\[48\\].std.pad",
     "bidir\\[47\\].std.pad",
     "bidir\\[46\\].std.pad",
