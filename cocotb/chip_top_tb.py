@@ -21,10 +21,12 @@ slot = os.getenv("SLOT", "1x1")
 hdl_toplevel = "tb_top"
 
 
-def patch_model(source, build_dir, pattern, replacement):
-    model, count = re.subn(pattern, replacement, source.read_text(), flags=re.MULTILINE)
-    if count != 1:
-        raise ValueError(f"Expected one match for the gate-level model patch in {source}")
+def patch_model(source, build_dir, *patches):
+    model = source.read_text()
+    for pattern, replacement in patches:
+        model, count = re.subn(pattern, replacement, model, flags=re.MULTILINE)
+        if count != 1:
+            raise ValueError(f"Expected one match for {pattern!r} in {source}, got {count}")
 
     build_dir.mkdir(parents=True, exist_ok=True)
     patched_source = build_dir / source.name
@@ -48,16 +50,7 @@ def chip_top_runner():
     defines[f"PAD_{pad}"] = True
     defines[f"SRAM_{sram}"] = True
 
-    cell_library = libs_ref / scl / "verilog" / f"{scl}.v"
-    if gl and scl == "gf180mcu_as_sc_mcu7t3v3":
-        # The OCD SRAM model checks live GWEN 100 ps after the rising clock edge.
-        cell_library = patch_model(
-            cell_library,
-            build_dir,
-            r"(^module gf180mcu_as_sc_mcu7t3v3__dlybuff_2\s*\([^;]*;\s*)assign Y = A;",
-            r"\1timeunit 1ps / 1ps;\nassign #200 Y = A;",
-        )
-    sources.append(cell_library)
+    sources.append(libs_ref / scl / "verilog" / f"{scl}.v")
 
     if gl:
         # We use the powered netlist
@@ -116,14 +109,26 @@ def chip_top_runner():
     for depth in (256, 512, 1024):
         sram_model = libs_ref / sram / "verilog" / f"{sram}__sram{depth}x8m8wm1.v"
         if gl and sram == "gf180mcu_ocd_ip_sram":
-            # Zero-delay logic can change A and D before the delayed write.
-            # Use their rising-edge values, as the model already does for read addresses.
+            # Sample the operation, address and masked write data together.
+            # The model still performs the access on the delayed clock edge.
             sram_model = patch_model(
                 sram_model,
                 build_dir,
-                r"(^always @\(posedge CLK\) marked_a = A;[\s\S]*?)mem\[A\] = cd5;",
-                r"reg [7:0] write_data_at_edge;\nalways @(posedge CLK) write_data_at_edge = cd5;\n"
-                r"\1mem[marked_a] = write_data_at_edge;",
+                (
+                    r"^always @\(CLK\) write_flag_dly = #200 write_flag;\n"
+                    r"always @\(CLK\) read_flag_dly  = #200 read_flag;\n\n"
+                    r"always @\(posedge CLK\) marked_a = A;",
+                    "reg [7:0] write_data_at_edge;\n"
+                    "always @(posedge CLK) begin\n"
+                    "  write_flag_dly = write_flag;\n"
+                    "  read_flag_dly = read_flag;\n"
+                    "  marked_a = A;\n"
+                    "  write_data_at_edge = cd5;\n"
+                    "end",
+                ),
+                (r"^  if \(write_flag\) begin", "  if (write_flag_dly) begin"),
+                (r"^  else if \(read_flag\) begin", "  else if (read_flag_dly) begin"),
+                (r"mem\[A\] = cd5;", "mem[marked_a] = write_data_at_edge;"),
             )
         sources.append(sram_model)
 
