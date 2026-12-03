@@ -54,7 +54,7 @@ module tinyQV_peripherals #(
     output [7:2] user_interrupts  // User peripherals get interrupts 2-6
 );
 
-    localparam NUM_USER_PERI = 5;
+    localparam NUM_USER_PERI = 6;
     localparam NUM_SIMPLE_PERI = 4;
 
     // Registered data out to TinyQV
@@ -254,7 +254,7 @@ module tinyQV_peripherals #(
     assign uart_rts = uo_out_from_user_peri[PERI_UART][1];    
 
     // Peripheral 3 is a full peripheral but with no interrupt
-    tqvp_full_empty_no_irq #(.NUM_GPIO(NUM_GPIO)) i_user_peri03(
+    tqvp_game_pmod #(.NUM_GPIO(NUM_GPIO)) i_user_peri03(
         .clk(clk),
         .rst_n(rst_n_rebuf),
 
@@ -300,7 +300,26 @@ module tinyQV_peripherals #(
     );
     assign uo_out_from_user_peri[4] = '0;
 
-    assign user_interrupts[7:5] = 3'b000;
+    tqvp_rebelmike_vga_gfx i_user_peri05 (
+        .clk(clk),
+        .rst_n(rst_n_rebuf),
+
+        .ui_in(gpio_in),
+        .uo_out(uo_out_from_user_peri[5]),
+
+        .address(addr_in[5:0]),
+        .data_in(data_in),
+
+        .data_write_n(data_write_n    | {2{~peri_user[5]}}),
+        .data_read_n(data_read_n_peri | {2{~peri_user[5]}}),
+
+        .data_out(data_from_user_peri[5]),
+        .data_ready(data_ready_from_user_peri[5]),
+
+        .user_interrupt(user_interrupts[5])
+    );    
+
+    assign user_interrupts[7:6] = 2'b00;
 
     // --------------------------------------------------------------------- //
     // Byte interface peripherals

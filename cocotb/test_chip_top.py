@@ -322,6 +322,29 @@ async def test_scratch_memory(dut):
                 RAM[write_addr + 2] = (write_val >> 16) & 0xff
                 RAM[write_addr + 3] = (write_val >> 24) & 0xff
 
+
+@cocotb.test()
+async def test_bio_subword_access(dut):
+    """BIO byte and halfword requests complete without accessing the device."""
+    await start_up(dut)
+    await load_val(dut, sp, 0x09000000)
+
+    await send_instr(dut, InstructionLBU(a0, sp, 0x04).encode())
+    assert await read_reg(dut, a0) == 0xFF
+
+    fifo_word = 0x12345678
+    await bio_config_write(dut, 0x10, fifo_word)
+    await send_instr(dut, InstructionLHU(a0, sp, 0x20).encode())
+    assert await read_reg(dut, a0) == 0xFFFF
+    assert await bio_config_read(dut, 0x20) == fifo_word
+
+    await load_val(dut, a0, 1)
+    await send_instr(dut, InstructionSB(sp, a0, 0x38).encode())
+    await send_instr(dut, InstructionSH(sp, a0, 0x00).encode())
+    assert await bio_config_read(dut, 0x40) & 1 == 0
+    assert await bio_config_read(dut, 0x00) == 0
+
+
 @cocotb.test()
 async def test_bio_core_memory(dut):
     # Create a logger for this testbench
