@@ -7,3 +7,6 @@ final/
 img/
 *.lyrdb
 generated_defines.svh
+AGENTS.md
+.agents/
+.codex/
