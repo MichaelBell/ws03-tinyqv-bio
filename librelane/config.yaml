@@ -37,7 +37,7 @@ VERILOG_FILES:
 - dir::../src/chip_top.sv
 - dir::../src/chip_core.sv
 - dir::../src/femto-bio/femto_reg_file.v
-- dir::../src/femto-bio/femto_bio_top.v
+- dir::../src/femto-bio/femto_bio.v
 - dir::../src/femto-bio/femto_bio_core.v
 - dir::../src/femto-bio/femto_quark_bi.v
 - dir::../src/femto-bio/femto_ram.v

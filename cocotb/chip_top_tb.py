@@ -882,29 +882,32 @@ async def test_uart_tx_program(dut):
     await stop_nops()
 
     # Push data to UART TX FIFO
-    uart_byte = 0x5A
-    await send_instr(dut, InstructionADDI(a0, x0, uart_byte).encode())
-    await send_instr(dut, InstructionSW(sp, a0, 0x10).encode())
+    for _ in range(5):
+        uart_byte = random.randint(0, 255)
+        await send_instr(dut, InstructionADDI(a0, x0, uart_byte).encode())
+        await send_instr(dut, InstructionSW(sp, a0, 0x10).encode())
 
-    # Wait for GPIO 3 to go low
-    await start_nops(dut)
-    for _ in range(1000):
-        await ClockCycles(dut.clk_PAD, 1)
-        if dut.gpio_out.value[3] == 0:  # GPIO 3 corresponds to bit 3
-            break
-    else:
-        assert False, "Timeout waiting for GPIO 3 to go low"
+        # Wait for GPIO 3 to go low
+        await start_nops(dut)
+        for _ in range(1000):
+            await ClockCycles(dut.clk_PAD, 1)
+            if dut.gpio_out.value[3] == 0:  # GPIO 3 corresponds to bit 3
+                break
+        else:
+            assert False, "Timeout waiting for GPIO 3 to go low"
 
-    # Expect UART TX to transmit the byte 0x5A
-    bit_time = 8680
-    await Timer(bit_time / 2, "ns")
-    assert dut.gpio_out.value[3] == 0
-    for i in range(8):
+        # Expect UART TX to transmit the byte
+        bit_time = 8680
+        await Timer(bit_time / 2, "ns")
+        assert dut.gpio_out.value[3] == 0
+        for i in range(8):
+            await Timer(bit_time, "ns")
+            assert dut.gpio_out.value[3] == (uart_byte & 1)
+            uart_byte >>= 1
         await Timer(bit_time, "ns")
-        assert dut.gpio_out.value[3] == (uart_byte & 1)
-        uart_byte >>= 1
-    await Timer(bit_time, "ns")
-    assert dut.gpio_out.value[3] == 1
+        assert dut.gpio_out.value[3] == 1
+
+        await stop_nops()
 
 async def bio_config_read(dut, addr):
     await send_instr(dut, InstructionLW(a0, sp, addr).encode())
@@ -1058,7 +1061,7 @@ def chip_top_runner():
         sources.append(src_path / "chip_top.sv")
         sources.append(src_path / "chip_core.sv")
         sources.append(src_path / "femto-bio/femto_bio_core.v")
-        sources.append(src_path / "femto-bio/femto_bio_top.v")
+        sources.append(src_path / "femto-bio/femto_bio.v")
         sources.append(src_path / "femto-bio/femto_quark_bi.v")
         sources.append(src_path / "femto-bio/femto_ram_mux.v")
         sources.append(src_path / "femto-bio/femto_ram.v")

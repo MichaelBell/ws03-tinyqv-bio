@@ -8,16 +8,12 @@
 
 // APB peripheral address map
 // 0x0000 - 0x7FFF: Global Config
-// 0x8000 - 0x8FFF: Core 0 config
-// 0x9000 - 0x9FFF: Core 0 memory
-// 0xA000 - 0xAFFF: Core 1 config
-// 0xB000 - 0xBFFF: Core 1 memory
-// 0xC000 - 0xCFFF: Core 2 config
-// 0xD000 - 0xDFFF: Core 2 memory
-// 0xE000 - 0xEFFF: Core 3 config
-// 0xF000 - 0xFFFF: Core 3 memory
+// 0x8000 - 0x9FFF: Core 0 program RAM
+// 0xA000 - 0xBFFF: Core 1 program RAM
+// 0xC000 - 0xDFFF: Core 2 program RAM
+// 0xE000 - 0xFFFF: Core 3 program RAM
 
-module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
+module femto_bio #(parameter RAM_WIDTH=11, parameter integer NUM_CORES=2) (
     `ifdef USE_POWER_PINS_FOR_RAM
     inout  wire VDD,
     inout  wire VSS,
@@ -30,14 +26,15 @@ module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
     output reg [31:0] gpio_oe,
     input  [31:0] gpio_in,
 
-    // APB interface for configuration
+    // APB interface for configuration and program RAM
     input  [15:0] paddr,
     input         psel,
     input         penable,
     input         pwrite,
     input  [31:0] pwdata,
     output [31:0] prdata,
-    output        pready
+    output        pready,
+    output        pslverr
 );
 
     wire [31:0] prdata_core [NUM_CORES-1:0];
@@ -50,9 +47,6 @@ module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
     reg [31:0] gpio_data_oe;
     reg [31:0] gpio_mask_oe;
 
-    reg [31:0] fifo_wdata [3:0];
-    reg [3:0] fifo_wr;
-    reg [3:0] fifo_rd;
     wire [31:0] fifo_rdata [3:0];
     wire [3:0] fifo_readable;
     wire [3:0] fifo_writable;
@@ -69,7 +63,8 @@ module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
     wire gpio_set_oe_core [NUM_CORES-1:0];
 
     wire [31:0] fifo_wdata_core [NUM_CORES-1:0];
-    wire [3:0] fifo_wr_core [NUM_CORES-1:0];
+    wire [3:0] fifo_wr_req_core [NUM_CORES-1:0];
+    reg  [3:0] fifo_wr_grant_core [NUM_CORES-1:0];
     wire [3:0] fifo_rd_core [NUM_CORES-1:0];
     wire [3:0] host_fifo_wr;
     wire [3:0] host_fifo_rd;
@@ -80,14 +75,37 @@ module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
     wire [23:0] host_event_clr;
 
     wire quantum [NUM_CORES-1:0];
+    wire [NUM_CORES-1:0] qdiv_addr;
     wire set_qdiv [NUM_CORES-1:0];
     wire [23:0] div_out [NUM_CORES-1:0];
+    wire set_extclock;
+    reg [NUM_CORES-1:0] use_extclk;
+    reg [5*NUM_CORES-1:0] extclk_gpio;
 
     integer i;
-    genvar k;
+    genvar k, c;
 
     generate
     for(k = 0; k < NUM_CORES; k = k + 1) begin: cores
+        wire div_quantum;
+        wire [4:0] extclk_pin = extclk_gpio[5*k +: 5];
+        wire extclk_pin_changed = set_extclock && (pwdata[4 + 5*k +: 5] != extclk_pin);
+        reg [1:0] extclk_sync;
+        reg extclk_prev;
+
+        always @(posedge clk) begin
+            if (!rst_n || extclk_pin_changed) begin
+                // Start high so selecting an already-high pin cannot create an edge.
+                extclk_sync <= 2'b11;
+                extclk_prev <= 1'b1;
+            end else begin
+                extclk_sync <= {extclk_sync[0], gpio_in[extclk_pin]};
+                extclk_prev <= extclk_sync[1];
+            end
+        end
+
+        assign quantum[k] = use_extclk[k] ? (extclk_sync[1] & ~extclk_prev) : div_quantum;
+
         femto_bio_core #(.RAM_WIDTH(RAM_WIDTH), .CORE_ID(k)) i_femto_bio_core (
         `ifdef USE_POWER_PINS_FOR_RAM
         .VDD  (VDD),
@@ -113,14 +131,14 @@ module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
         .gpio_in(gpio_in),
 
         .fifo_wdata(fifo_wdata_core[k]),
-        .fifo_wr(fifo_wr_core[k]),
+        .fifo_wr_req(fifo_wr_req_core[k]),
         .fifo_rd(fifo_rd_core[k]),
         .fifo_rdata_0(fifo_rdata[0]),
         .fifo_rdata_1(fifo_rdata[1]),
         .fifo_rdata_2(fifo_rdata[2]),
         .fifo_rdata_3(fifo_rdata[3]),
         .fifo_readable(fifo_readable),
-        .fifo_writable(fifo_writable),
+        .fifo_wr_grant(fifo_wr_grant_core[k]),
 
         .event_flags(event_flags),
         .event_flags_set(event_flags_set_core[k]),
@@ -136,17 +154,10 @@ module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
         .div_frac(pwdata[15:8]),
         .div_set(set_qdiv[k]),
         .div_out(div_out[k]),
-        .penable(quantum[k])
+        .penable(div_quantum)
     );
     end
     endgenerate
-
-    always @(*) begin
-        fifo_rd = host_fifo_rd;
-        for (i = NUM_CORES-1; i >= 0; i = i - 1) begin
-            fifo_rd = fifo_rd | fifo_rd_core[i];
-        end
-    end
 
     always @(*) begin
         gpio_data_out = 32'b0;
@@ -200,18 +211,42 @@ module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
     end
 
     reg config_addr;
-    wire config_write = config_addr & psel & penable & pwrite;
-    wire config_read = config_addr & psel & penable & ~pwrite;
+    wire apb_access = psel & penable;
+    wire config_write = config_addr & apb_access & pwrite;
+    wire config_read = config_addr & apb_access & ~pwrite;
+
+    assign set_extclock = config_write & (paddr[14:0] == 15'h0044);
+
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            use_extclk <= 0;
+            extclk_gpio <= 0;
+        end else if (set_extclock) begin
+            use_extclk <= pwdata[NUM_CORES-1:0];
+            extclk_gpio <= pwdata[4 +: 5*NUM_CORES];
+        end
+    end
     
     generate
         for(k = 0; k < 4; k = k + 1) begin: fifos
+            wire [NUM_CORES-1:0] core_fifo_reads;
+            for (c = 0; c < NUM_CORES; c = c + 1) begin: read_requests
+                assign core_fifo_reads[c] = fifo_rd_core[c][k];
+            end
+            wire fifo_rd = host_fifo_rd[k] | (|core_fifo_reads);
+
+            // The host gets the write slot first, then cores in ascending ID order.
+            reg [31:0] fifo_wdata;
+            reg fifo_wr;
             always @(*) begin
-                fifo_wdata[k] = pwdata;
-                fifo_wr[k] = host_fifo_wr[k];
-                for (i = NUM_CORES-1; i >= 0; i = i - 1) begin
-                    if (fifo_wr_core[i][k]) begin
-                        fifo_wdata[k] = fifo_wdata_core[i];
-                        fifo_wr[k] = 1;
+                fifo_wdata = pwdata;
+                fifo_wr = host_fifo_wr[k];
+                for (i = 0; i < NUM_CORES; i = i + 1) begin
+                    fifo_wr_grant_core[i][k] = 0;
+                    if (fifo_wr_req_core[i][k] && !fifo_wr && fifo_writable[k]) begin
+                        fifo_wdata = fifo_wdata_core[i];
+                        fifo_wr = 1;
+                        fifo_wr_grant_core[i][k] = 1;
                     end
                 end
             end
@@ -219,10 +254,10 @@ module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
             regfifo regfifo(
                 .reset(~rst_n),
                 .aclk(clk),
-                .wdata(fifo_wdata[k]),
-                .we(fifo_wr[k]),
+                .wdata(fifo_wdata),
+                .we(fifo_wr),
                 .writable(fifo_writable[k]),
-                .re(fifo_rd[k]),
+                .re(fifo_rd),
                 .readable(fifo_readable[k]),
                 .rdata(fifo_rdata[k]),
                 .level(fifo_level[k])
@@ -234,6 +269,7 @@ module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
     endgenerate
 
     reg [31:0] prdata_config;
+    reg config_implemented;
     reg [NUM_CORES-1:0] core_addr;
     always @(posedge clk) begin
         if (~rst_n)
@@ -242,14 +278,14 @@ module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
             config_addr <= ~paddr[15];
     end
 
-    reg [31:0] prdata_r;
-    assign pready = config_addr ? psel & penable :
-                    |(core_addr & pready_core);
-    assign prdata = prdata_r;
+    wire ram_selected = |core_addr;
+    assign pready = apb_access & (~ram_selected | (|(core_addr & pready_core)));
+    assign pslverr = apb_access & ~(ram_selected | (config_addr & config_implemented));
 
     wire [15:0] ram_size = 1 << RAM_WIDTH;
-    wire [7:0] num_cores = NUM_CORES;
+    wire [7:0] num_cores = NUM_CORES[7:0];
     always @(*) begin
+        config_implemented = 1'b1;
         case (paddr[14:0])
             /* verilator lint_off WIDTHEXPAND */
             15'h0000: prdata_config = core_enable;  // ctrl
@@ -261,14 +297,22 @@ module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
             15'h0028: prdata_config = fifo_rdata[2];
             15'h002c: prdata_config = fifo_rdata[3];
             15'h0040: prdata_config = event_flags;  // event status
-            default: prdata_config = 32'b0;
+            15'h0044: prdata_config = {
+                8'b0, {(5*(4-NUM_CORES)){1'b0}}, extclk_gpio,
+                {(4-NUM_CORES){1'b0}}, use_extclk
+            };
+            // Write-only FIFO and event registers read as zero.
+            15'h0010, 15'h0014, 15'h0018, 15'h001c,
+            15'h0038, 15'h003c: prdata_config = 32'b0;
+            default: begin
+                prdata_config = 32'b0;
+                config_implemented = |qdiv_addr;
+            end
         endcase
 
-        /* verilator lint_off WIDTHEXPAND */
         for (i = 0; i < NUM_CORES; i = i + 1)
-            if (paddr[14:0] == 15'h0050 + (4 * i))
+            if (qdiv_addr[i])
                 prdata_config = {div_out[i], 8'b0};
-        /* verilator lint_on WIDTHEXPAND */
     end
 
     reg [31:0] prdata_from_cores;
@@ -280,19 +324,15 @@ module femto_bio #(parameter RAM_WIDTH=11, parameter NUM_CORES=2) (
         end
     end
 
-    always @(*) begin
-        if (config_addr)
-            prdata_r = prdata_config;
-        else 
-            prdata_r = prdata_from_cores;
-    end
+    assign prdata = config_addr ? prdata_config : prdata_from_cores;
 
     generate
         for(k = 0; k < NUM_CORES; k = k + 1) begin: core_apb_wiring
 
         assign core_sel[k] = paddr[15] & (paddr[14:13] == k);
 
-        assign set_qdiv[k] = config_write & (paddr[14:0] == 15'h0050 + (4 * k));
+        assign qdiv_addr[k] = paddr[14:0] == 15'h0050 + (4 * k);
+        assign set_qdiv[k] = config_write & qdiv_addr[k];
 
         always @(posedge clk) begin
             if (~rst_n)
