@@ -238,7 +238,7 @@ module tinyQV_top #(
         .data_in(data_to_write),
 
         .data_write_n(write_n | {2{connect_peripheral != PERI_USER}}),
-        .data_read_n(read_n),
+        .data_read_n(read_n | {2{connect_peripheral != PERI_USER}}),
 
         .data_out(peri_data_out),
         .data_ready(peri_data_ready),

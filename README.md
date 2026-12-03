@@ -188,13 +188,27 @@ make librelane-klayout
 
 For the verification of the chip we use [cocotb](https://www.cocotb.org/). Cocotb is a Python-based testbench environment. The simulator that is used by the project template is [Icarus Verilog](https://github.com/steveicarus/iverilog).
 
-The testbench is located in `cocotb/chip_top_tb.py`. To run the RTL simulation, run the following command:
+The simulator setup is in `cocotb/chip_top_tb.py`, the shared test helpers are in
+`cocotb/chip_top_utils.py`, and the default test suite is in `cocotb/test_chip_top.py`.
+To run the full RTL suite, including the memory tests, use `make sim`.
 
-```
-make sim
+To run just the UART test, set cocotb's test-name filter.
+
+```sh
+COCOTB_TEST_FILTER='\.test_uart$' make sim
 ```
 
-To run the GL (gate-level) simulation, run the following command:
+To run the SPI regression on its own, select its module.
+
+```sh
+COCOTB_TEST_MODULES=user_peripherals.spi make sim
+```
+
+For another focused regression, add a Python module under `cocotb/` with
+`@cocotb.test()` functions and select it by name. Use `chip_top_utils` for shared
+startup and instruction helpers, or `TinyQV` from `tqv` for peripheral register access.
+
+To run the gate-level simulation, use `make sim-gl`. It accepts the same test selectors.
 
 ```
 make sim-gl
