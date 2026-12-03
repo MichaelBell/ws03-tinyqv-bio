@@ -467,7 +467,7 @@ async def read_byte(dut, reg, expected_val):
   await stop_nops()
 
 
-#@cocotb.test()
+@cocotb.test()
 async def test_start(dut):
     """Run a simple GPIO test"""
 
@@ -517,7 +517,7 @@ async def test_start(dut):
 
     logger.info("Done!")
 
-#@cocotb.test()
+@cocotb.test()
 async def test_uart(dut):
     """Run a simple UART test"""
 
@@ -602,7 +602,7 @@ async def test_uart(dut):
 
     logger.info("Done!")
 
-#@cocotb.test()
+@cocotb.test()
 async def test_scratch_memory(dut):
 
     def encode_sw2(base_reg, reg, imm):
@@ -747,7 +747,7 @@ async def test_scratch_memory(dut):
                 RAM[write_addr + 2] = (write_val >> 16) & 0xff
                 RAM[write_addr + 3] = (write_val >> 24) & 0xff
 
-#@cocotb.test()
+@cocotb.test()
 async def test_bio_core_memory(dut):
     # Create a logger for this testbench
     logger = cocotb.log
@@ -841,7 +841,7 @@ async def load_bio_program(dut, addr, hex_file):
                 data = int(line.strip(), 16)
             even = not even
 
-#@cocotb.test()
+@cocotb.test()
 async def test_uart_tx_program(dut):
     # Create a logger for this testbench
     logger = cocotb.log
@@ -914,7 +914,7 @@ async def bio_config_write(dut, addr, value):
     await load_val(dut, a0, value)
     await send_instr(dut, InstructionSW(sp, a0, addr).encode())
 
-#@cocotb.test()
+@cocotb.test()
 async def test_host_event_status(dut):
     # Create a logger for this testbench
     logger = cocotb.log
@@ -1010,7 +1010,7 @@ async def test_primes_via_event_fifo(dut):
 
             actual = int(await bio_config_read(dut, 0x28))
             assert actual == expected, f"Prime {index + 1}: expected {expected}, got {actual}"
-            print(f"Prime {index + 1}: expected {expected}, got {actual}")
+            #print(f"Prime {index + 1}: expected {expected}, got {actual}")
 
             # Clear is the forwarder's acknowledgement that it wrote FIFO 2.
             # Wait for it before setting the same event for the next prime.
@@ -1048,8 +1048,6 @@ def chip_top_runner():
     defines[f"SRAM_{sram}"] = True
 
     sources.append(Path(pdk_root) / pdk / "libs.ref" / scl / "verilog" / f"{scl}.v")
-    sources.append(Path(pdk_root) / pdk / "libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog/gf180mcu_fd_sc_mcu7t5v0.v")
-    sources.append(Path(pdk_root) / pdk / "libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog/primitives.v")
 
     if gl:
         # We use the powered netlist
