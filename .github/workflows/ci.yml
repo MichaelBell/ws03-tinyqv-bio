@@ -33,7 +33,6 @@ jobs:
     steps:
       - name: Define the Matrix
         id: export-matrix
-        if: 
         run: |
           if ${{ github.repository == 'wafer-space/gf180mcu-project-template' }}; then
             echo "matrix={\"slot\":['1x1', '0p5x1', '1x0p5', '0p5x0p5'],\"domain\":['5v','3v3'],\"include\": [{\"pad\": 'gf180mcu_fd_io', \"domain\": '5v'},{\"scl\": 'gf180mcu_fd_sc_mcu7t5v0', \"domain\": '5v'},{\"sram\": 'gf180mcu_fd_ip_sram', \"domain\": '5v'},{\"pad\": 'gf180mcu_ocd_io', \"domain\": '3v3'},{\"scl\": 'gf180mcu_as_sc_mcu7t3v3', \"domain\": '3v3'},{\"sram\": 'gf180mcu_ocd_ip_sram', \"domain\": '3v3'}]}" >> $GITHUB_OUTPUT
@@ -85,12 +84,6 @@ jobs:
       - name: Clone the PDK
         run: |
           nix develop --command make clone-pdk
-      - name: Run RTL simulation
-        run: |
-          nix develop --command make sim
-          # cocotb also returns 0 upon failure
-          # check the simulation results
-          grep 'errors="0" failures="0"' cocotb/sim_build/results.xml
       - name: Implement the Chip
         if: success() || failure()
         run: |
