@@ -155,30 +155,46 @@ module tinyQV_peripherals #(
     reg [NUM_GPIO-1:0] io_pu;
     reg [NUM_GPIO-1:0] io_pd;
 
-    always @(posedge clk) begin
-        if (!rst_n_rebuf) begin
-            io_out <= 0;
-            io_oe <= 1;
-            io_pu <= 0;
-            io_pd <= 0;
-        end else if (peri_user[PERI_GPIO]) begin
-            case(addr_in[5:0])
-                6'h0: if (data_write_n != 2'b11) io_out <= data_in[NUM_GPIO-1:0];
-                6'h8: if (data_write_n != 2'b11) io_oe <= data_in[NUM_GPIO-1:0];
-                6'hc: if (data_write_n != 2'b11) io_pu <= data_in[NUM_GPIO-1:0];
-                6'h10: if (data_write_n != 2'b11) io_pd <= data_in[NUM_GPIO-1:0];
-                default:;
-            endcase
+    wire [4:0] gpio_lane_shift = {addr_in[1:0], 3'b000};
+    wire [31:0] gpio_write_data = data_in << gpio_lane_shift;
+    wire gpio_write_byte = data_write_n == 2'b00;
+    wire gpio_write_halfword = data_write_n == 2'b01 && !addr_in[0];
+    wire gpio_write_word = data_write_n == 2'b10 && addr_in[1:0] == 2'b00;
+
+    // Subword writes arrive in the low bits of data_in. Update only the addressed lanes.
+    for (genvar bit_base = 0; bit_base < NUM_GPIO; bit_base = bit_base + 8) begin : gen_gpio_lane
+        localparam [1:0] LANE = bit_base / 8;
+        localparam LANE_WIDTH = (NUM_GPIO - bit_base < 8) ? NUM_GPIO - bit_base : 8;
+        wire write_lane = gpio_write_word ||
+                          (gpio_write_halfword && addr_in[1] == LANE[1]) ||
+                          (gpio_write_byte && addr_in[1:0] == LANE);
+
+        always @(posedge clk) begin
+            if (!rst_n_rebuf) begin
+                io_out[bit_base +: LANE_WIDTH] <= '0;
+                io_oe[bit_base +: LANE_WIDTH] <= '0;
+                io_pu[bit_base +: LANE_WIDTH] <= '0;
+                io_pd[bit_base +: LANE_WIDTH] <= '0;
+            end else if (peri_user[PERI_GPIO] && write_lane) begin
+                case (addr_in[5:2])
+                    4'h0: io_out[bit_base +: LANE_WIDTH] <= gpio_write_data[bit_base +: LANE_WIDTH];
+                    4'h2: io_oe[bit_base +: LANE_WIDTH] <= gpio_write_data[bit_base +: LANE_WIDTH];
+                    4'h3: io_pu[bit_base +: LANE_WIDTH] <= gpio_write_data[bit_base +: LANE_WIDTH];
+                    4'h4: io_pd[bit_base +: LANE_WIDTH] <= gpio_write_data[bit_base +: LANE_WIDTH];
+                    default:;
+                endcase
+            end
         end
     end
 
-    assign data_from_user_peri[PERI_GPIO] = (addr_in[5:0] == 6'h0) ? {{32-NUM_GPIO{1'b0}}, io_out} :
-                                            (addr_in[5:0] == 6'h4) ? {{32-NUM_GPIO{1'b0}}, gpio_in} :
-                                            (addr_in[5:0] == 6'h8) ? {{32-NUM_GPIO{1'b0}}, io_oe} :
-                                            (addr_in[5:0] == 6'hc) ? {{32-NUM_GPIO{1'b0}}, io_pu} :
-                                            (addr_in[5:0] == 6'h10) ? {{32-NUM_GPIO{1'b0}}, io_pd} :
-                                            (addr_in[5]) ? {27'h0, gpio_out_func_sel[addr_in[4:0]][4:0] } :
-                                            32'h0;
+    wire [31:0] gpio_reg_data = (addr_in[5:2] == 4'h0) ? {{32-NUM_GPIO{1'b0}}, io_out} :
+                               (addr_in[5:2] == 4'h1) ? {{32-NUM_GPIO{1'b0}}, gpio_in} :
+                               (addr_in[5:2] == 4'h2) ? {{32-NUM_GPIO{1'b0}}, io_oe} :
+                               (addr_in[5:2] == 4'h3) ? {{32-NUM_GPIO{1'b0}}, io_pu} :
+                               (addr_in[5:2] == 4'h4) ? {{32-NUM_GPIO{1'b0}}, io_pd} :
+                               32'h0;
+    assign data_from_user_peri[PERI_GPIO] = addr_in[5] ? {27'h0, gpio_out_func_sel[addr_in[4:0]]} :
+                                           gpio_reg_data >> gpio_lane_shift;
     assign data_ready_from_user_peri[PERI_GPIO] = 1;
     assign uo_out_from_user_peri[PERI_GPIO] = io_out;
 

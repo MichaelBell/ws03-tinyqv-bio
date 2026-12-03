@@ -119,9 +119,13 @@ module tqvp_spi_peripheral #(
     // State for next byte.  If tx_pending then this will
     // be sent immediately as soon as previous byte finishes.
     reg tx_pending;
+    reg [7:0] tx_data;
+    reg tx_dc;
+    reg tx_end_txn;
+
+    // Control register values for subsequent transmit writes.
     reg dc_ctrl;
     reg end_txn;
-    reg [7:0] tx_data;
 
     wire spi_busy;
     wire [7:0] rx_data;
@@ -139,6 +143,8 @@ module tqvp_spi_peripheral #(
                 end else if (address == 4'h1) begin
                     tx_pending <= 1;
                     tx_data <= data_in;
+                    tx_dc <= dc_ctrl;
+                    tx_end_txn <= end_txn;
                 end
             end else begin
                 if (!spi_busy && tx_pending) begin
@@ -161,8 +167,8 @@ module tqvp_spi_peripheral #(
         .spi_mosi(uo_out[3]),
         .spi_dc(uo_out[1]),
 
-        .dc_in(dc_ctrl),
-        .end_txn(end_txn),
+        .dc_in(tx_dc),
+        .end_txn(tx_end_txn),
         .data_in(tx_data),
         .start(start),
         .data_out(rx_data),

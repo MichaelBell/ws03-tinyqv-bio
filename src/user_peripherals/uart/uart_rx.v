@@ -71,6 +71,14 @@ wire mid_bit      = cycle_counter == baud_divider >> 1;
 function [3:0] next_fsm_state();
     case(fsm_state)
         FSM_IDLE : next_fsm_state = uart_rxd  ? FSM_IDLE  : FSM_START;
+
+        // Reject the start if RX is high at the start-bit midpoint.
+        FSM_START: begin
+            if (mid_bit && uart_rxd)
+                next_fsm_state = FSM_IDLE;
+            else
+                next_fsm_state = next_bit ? FSM_RECV : FSM_START;
+        end
         
         // Only go STOP -> READY on a valid STOP bit.
         FSM_STOP : next_fsm_state = mid_bit     ? (uart_rxd ? FSM_READY : FSM_IDLE) : FSM_STOP;
