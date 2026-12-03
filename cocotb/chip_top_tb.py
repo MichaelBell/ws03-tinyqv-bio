@@ -4,6 +4,7 @@
 """Build the chip testbench and run the selected cocotb modules."""
 
 import os
+import re
 from pathlib import Path
 
 from cocotb_tools.runner import get_runner
@@ -20,8 +21,21 @@ slot = os.getenv("SLOT", "1x1")
 hdl_toplevel = "tb_top"
 
 
+def patch_model(source, build_dir, pattern, replacement):
+    model, count = re.subn(pattern, replacement, source.read_text(), flags=re.MULTILINE)
+    if count != 1:
+        raise ValueError(f"Expected one match for the gate-level model patch in {source}")
+
+    build_dir.mkdir(parents=True, exist_ok=True)
+    patched_source = build_dir / source.name
+    patched_source.write_text(model)
+    return patched_source
+
+
 def chip_top_runner():
     proj_path = Path(__file__).resolve().parent
+    build_dir = Path("sim_build")
+    libs_ref = Path(pdk_root) / pdk / "libs.ref"
 
     sources = []
     defines = {f"SLOT_{slot.upper()}": True, "CHIP_SIM": True}
@@ -34,7 +48,16 @@ def chip_top_runner():
     defines[f"PAD_{pad}"] = True
     defines[f"SRAM_{sram}"] = True
 
-    sources.append(Path(pdk_root) / pdk / "libs.ref" / scl / "verilog" / f"{scl}.v")
+    cell_library = libs_ref / scl / "verilog" / f"{scl}.v"
+    if gl and scl == "gf180mcu_as_sc_mcu7t3v3":
+        # The OCD SRAM model checks live GWEN 100 ps after the rising clock edge.
+        cell_library = patch_model(
+            cell_library,
+            build_dir,
+            r"(^module gf180mcu_as_sc_mcu7t3v3__dlybuff_2\s*\([^;]*;\s*)assign Y = A;",
+            r"\1timeunit 1ps / 1ps;\nassign #200 Y = A;",
+        )
+    sources.append(cell_library)
 
     if gl:
         # We use the powered netlist
@@ -88,15 +111,23 @@ def chip_top_runner():
         sources.append(src_path / "user_peripherals/usbcdc/sie.v")
         sources.append(src_path / "user_peripherals/usbcdc/usb_cdc.v")
 
+    sources.append(libs_ref / pad / "verilog" / f"{pad}.v")
+
+    for depth in (256, 512, 1024):
+        sram_model = libs_ref / sram / "verilog" / f"{sram}__sram{depth}x8m8wm1.v"
+        if gl and sram == "gf180mcu_ocd_ip_sram":
+            # Zero-delay logic can change A and D before the delayed write.
+            # Use their rising-edge values, as the model already does for read addresses.
+            sram_model = patch_model(
+                sram_model,
+                build_dir,
+                r"(^always @\(posedge CLK\) marked_a = A;[\s\S]*?)mem\[A\] = cd5;",
+                r"reg [7:0] write_data_at_edge;\nalways @(posedge CLK) write_data_at_edge = cd5;\n"
+                r"\1mem[marked_a] = write_data_at_edge;",
+            )
+        sources.append(sram_model)
+
     sources += [
-        # IO pad models
-        Path(pdk_root) / pdk / f"libs.ref/{pad}/verilog/{pad}.v",
-        
-        # SRAM macros
-        Path(pdk_root) / pdk / f"libs.ref/{sram}/verilog/{sram}__sram256x8m8wm1.v",
-        Path(pdk_root) / pdk / f"libs.ref/{sram}/verilog/{sram}__sram512x8m8wm1.v",
-        Path(pdk_root) / pdk / f"libs.ref/{sram}/verilog/{sram}__sram1024x8m8wm1.v",
-        
         # Custom IP
         proj_path / "../ip/gf180mcu_ws_ip__logo/vh/gf180mcu_ws_ip__logo.v",
         proj_path / "../ip/gf180mcu_ws_ip__marker/vh/gf180mcu_ws_ip__marker.v",
@@ -123,6 +154,7 @@ def chip_top_runner():
     runner = get_runner(sim)
     runner.build(
         sources=sources,
+        build_dir=build_dir,
         hdl_toplevel=hdl_toplevel,
         defines=defines,
         always=True,
