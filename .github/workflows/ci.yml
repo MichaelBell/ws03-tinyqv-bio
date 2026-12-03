@@ -97,12 +97,12 @@ jobs:
         if: success() || failure()
         run: |
           shasum final/gds/*
-      - name: Upload GDS
+      - name: Upload final output
         if: success() || failure()
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.slot }}_${{ matrix.domain }}_gds
-          path: final/gds/*
+          name: ${{ matrix.slot }}_${{ matrix.domain }}_final
+          path: final/*
       - name: Upload image
         if: success() || failure()
         uses: actions/upload-artifact@v7
