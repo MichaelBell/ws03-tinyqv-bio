@@ -99,6 +99,10 @@ Testing!!
 | EVENT_SET| 0x9000038 (W)  | 1 bits set the corresponding event bit (23-0). |
 | EVENT_CLR| 0x900003C (W)  | 1 bits clear the corresponding event bit (23-0). |
 | EVENT_STATUS | 0x9000040 (R) | Read event status |
+| QDIV0    | 0x9000050 (RW) | Quantum divider for BIO core 0. Bits 31-16 are the integer part, 15-8 are fractional. 7-0 are unused. |
+| QDIV1    | 0x9000054 (RW) | Quantum divider for BIO core 1. Bits 31-16 are the integer part, 15-8 are fractional. 7-0 are unused. |
+| QDIV2    | 0x9000058 (RW) | Quantum divider for BIO core 2. Bits 31-16 are the integer part, 15-8 are fractional. 7-0 are unused. |
+| QDIV3    | 0x900005C (RW) | Quantum divider for BIO core 3. Bits 31-16 are the integer part, 15-8 are fractional. 7-0 are unused. |
 
 Event status bits 31-24 are not configurable as in Baochip BIO, they flag FIFO full (31, 29, 27, 25) and empty (30, 28, 26, 24) for each FIFO.
 

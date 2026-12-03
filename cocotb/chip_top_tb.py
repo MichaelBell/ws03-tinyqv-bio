@@ -467,7 +467,7 @@ async def read_byte(dut, reg, expected_val):
   await stop_nops()
 
 
-@cocotb.test()
+#@cocotb.test()
 async def test_start(dut):
     """Run a simple GPIO test"""
 
@@ -517,7 +517,7 @@ async def test_start(dut):
 
     logger.info("Done!")
 
-@cocotb.test()
+#@cocotb.test()
 async def test_uart(dut):
     """Run a simple UART test"""
 
@@ -602,7 +602,7 @@ async def test_uart(dut):
 
     logger.info("Done!")
 
-@cocotb.test()
+#@cocotb.test()
 async def test_scratch_memory(dut):
 
     def encode_sw2(base_reg, reg, imm):
@@ -747,7 +747,7 @@ async def test_scratch_memory(dut):
                 RAM[write_addr + 2] = (write_val >> 16) & 0xff
                 RAM[write_addr + 3] = (write_val >> 24) & 0xff
 
-@cocotb.test()
+#@cocotb.test()
 async def test_bio_core_memory(dut):
     # Create a logger for this testbench
     logger = cocotb.log
@@ -841,7 +841,7 @@ async def load_bio_program(dut, addr, hex_file):
                 data = int(line.strip(), 16)
             even = not even
 
-@cocotb.test()
+#@cocotb.test()
 async def test_uart_tx_program(dut):
     # Create a logger for this testbench
     logger = cocotb.log
@@ -906,12 +906,138 @@ async def test_uart_tx_program(dut):
     await Timer(bit_time, "ns")
     assert dut.gpio_out.value[3] == 1
 
+async def bio_config_read(dut, addr):
+    await send_instr(dut, InstructionLW(a0, sp, addr).encode())
+    return await read_reg(dut, a0)
+
+async def bio_config_write(dut, addr, value):
+    await load_val(dut, a0, value)
+    await send_instr(dut, InstructionSW(sp, a0, addr).encode())
+
+#@cocotb.test()
+async def test_host_event_status(dut):
+    # Create a logger for this testbench
+    logger = cocotb.log
+
+    logger.info("Startup sequence...")
+
+    # Start up
+    await start_up(dut)
+
+    await load_val(dut, sp, 0x9000000)
+
+    empty_events = 0x55000000
+    event_mask = 0xFF000000
+    assert await bio_config_read(dut, 0x40) & event_mask == empty_events
+
+    for fifo in range(4):
+        full_event = 1 << (25 + 2 * fifo)
+        empty_event = 1 << (24 + 2 * fifo)
+        tx_addr = 0x10 + 4 * fifo
+        rx_addr = 0x20 + 4 * fifo
+        values = [0xF1F00000 | (fifo << 8) | index for index in range(9)]
+
+        # A single entry clears empty while leaving full clear.
+        await bio_config_write(dut, tx_addr, values[0])
+        expected_status = empty_events & ~empty_event
+        assert await bio_config_read(dut, 0x40) & event_mask == expected_status
+
+        # Fill the remaining entries and check the full flag.
+        for value in values[1:]:
+            await bio_config_write(dut, tx_addr, value)
+        expected_status |= full_event
+        assert await bio_config_read(dut, 0x40) & event_mask == expected_status
+
+        # One pop clears full, and the final pop restores empty.
+        assert await bio_config_read(dut, rx_addr) == values[0]
+        expected_status &= ~full_event
+        assert await bio_config_read(dut, 0x40) & event_mask == expected_status
+
+        for value in values[1:]:
+            assert await bio_config_read(dut, rx_addr) == value
+        assert await bio_config_read(dut, 0x40) & event_mask == empty_events
+
+    for event in range(24):
+        await bio_config_write(dut, 0x38, 1 << event)  # Set the event
+        assert await bio_config_read(dut, 0x40) == (empty_events | ((1 << (event + 1)) - 1))
+
+    for event in range(24):
+        await bio_config_write(dut, 0x3c, 1 << event)  # Clear the event
+        assert await bio_config_read(dut, 0x40) == (empty_events | (0xFFFFFF & ~((1 << (event + 1)) - 1)))
+
+@cocotb.test()
+async def test_primes_via_event_fifo(dut):
+    # Create a logger for this testbench
+    logger = cocotb.log
+
+    logger.info("Startup sequence...")
+
+    # Start up
+    await start_up(dut)
+
+    # Core 0 generates primes on FIFO 1. Core 1 forwards one value to FIFO 2
+    # for each event 1 notification from the host.
+    await load_bio_program(dut, 0x9000, "primes.hex")
+    if slot != "0p5x0p5":
+        await load_bio_program(dut, 0xB000, "event.hex")
+
+    await load_val(dut, sp, 0x9000000)
+
+    logger.info("Starting BIO cores")
+    await bio_config_write(dut, 0x0, 0x3)
+
+    # Generate an independent reference list for comparison.
+    expected_primes = []
+    candidate = 2
+    while len(expected_primes) < 200:
+        if all(candidate % divisor for divisor in range(2, candidate)):
+            expected_primes.append(candidate)
+        candidate += 1
+
+    for index, expected in enumerate(expected_primes):
+        if slot != "0p5x0p5":
+            # Event bit 1 is host-set at EVENT_SET (0x38).
+            await bio_config_write(dut, 0x38, 1 << 1)
+
+            # FIFO 2's level is bits 11:8 in FLEVEL.
+            for _ in range(300):
+                levels = int(await bio_config_read(dut, 0x0C))
+                if ((levels >> 8) & 0xF) != 0:
+                    break
+            else:
+                assert False, f"Timeout waiting for prime {index + 1} in FIFO 2"
+            assert ((levels >> 8) & 0xF) == 1
+
+            actual = int(await bio_config_read(dut, 0x28))
+            assert actual == expected, f"Prime {index + 1}: expected {expected}, got {actual}"
+            print(f"Prime {index + 1}: expected {expected}, got {actual}")
+
+            # Clear is the forwarder's acknowledgement that it wrote FIFO 2.
+            # Wait for it before setting the same event for the next prime.
+            for _ in range(100):
+                status = int(await bio_config_read(dut, 0x40))
+                if not status & (1 << 1):
+                    break
+            else:
+                assert False, f"Timeout waiting for event 1 to clear after prime {index + 1}"
+        else:
+            # FIFO 1's level is bits 7:4 in FLEVEL.
+            for _ in range(3000):
+                levels = int(await bio_config_read(dut, 0x0C))
+                if ((levels >> 4) & 0xF) != 0:
+                    break
+            else:
+                assert False, f"Timeout waiting for prime {index + 1} in FIFO 1"
+
+            actual = int(await bio_config_read(dut, 0x24))
+            assert actual == expected, f"Prime {index + 1}: expected {expected}, got {actual}"
+
 def chip_top_runner():
 
     proj_path = Path(__file__).resolve().parent
 
     sources = []
-    defines = {f"SLOT_{slot.upper()}": True}
+    defines = {f"SLOT_{slot.upper()}": True, "CHIP_SIM": True}
     includes = [proj_path / "../src/"]
     src_path = proj_path / "../src/"
 

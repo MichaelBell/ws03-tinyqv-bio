@@ -106,8 +106,10 @@ module tinyQV_top #(
     wire [NUM_GPIO-1:0] peri_gpio_oe;
 
     // BIO peripheral interface
-    wire [31:0] bio_data_out;
-    wire        bio_data_ready;
+    reg [31:0] bio_data_out;
+    reg        bio_data_ready;
+    wire [31:0] bio_prdata;
+    wire        bio_pready;
     wire [NUM_GPIO-1:0] bio_gpio_out;
     wire [NUM_GPIO-1:0] bio_gpio_oe;
     reg  [NUM_GPIO-1:0] bio_sel;
@@ -264,9 +266,14 @@ module tinyQV_top #(
         .penable(bio_penable),
         .pwrite(bio_penable && write_n == 2'b10),  // Only 32-bit transactions supported
         .pwdata(data_to_write),
-        .prdata(bio_data_out),
-        .pready(bio_data_ready)
+        .prdata(bio_prdata),
+        .pready(bio_pready)
     );
+
+    always @(posedge clk) begin
+        if (bio_pready) bio_data_out <= bio_prdata;
+        bio_data_ready <= bio_pready;
+    end
 
     always @(*) begin
         if ({addr[27:6], addr[1:0]} == 24'h800000) 
@@ -336,7 +343,7 @@ module tinyQV_top #(
         if (!rst_reg_n) begin
             bio_penable <= 0;
         end else begin
-            bio_penable <= (connect_peripheral == PERI_BIO && (write_n == 2'b10 || read_n == 2'b10)) && !bio_data_ready;
+            bio_penable <= (connect_peripheral == PERI_BIO && (write_n == 2'b10 || read_n == 2'b10)) && !bio_pready && !bio_data_ready;
         end
     end
 
