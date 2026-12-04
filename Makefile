@@ -103,6 +103,10 @@ librelane-nodrc: clone-pdk defines ## Run LibreLane flow without DRC checks
 	SRAM_DEFINE=${SRAM_DEFINE} SLOT_DEFINE=${SLOT_DEFINE} librelane ${LIBRELANE_CONFIGS} ${LIBRELANE_OPTS} --save-views-to $(MAKEFILE_DIR)/final --skip KLayout.Antenna --skip KLayout.DRC --skip Magic.DRC --skip KLayout.Density --skip OpenROAD.IRDropReport
 .PHONY: librelane-nodrc
 
+librelane-condensed-nodrc: clone-pdk defines ## Run LibreLane flow (synthesis, PnR, verification)
+	SRAM_DEFINE=${SRAM_DEFINE} SLOT_DEFINE=${SLOT_DEFINE} librelane --condensed ${LIBRELANE_CONFIGS} ${LIBRELANE_OPTS} --save-views-to $(MAKEFILE_DIR)/final --skip KLayout.DRC --skip KLayout.Density
+.PHONY: librelane-condensed-nodrc
+
 librelane-klayoutdrc: clone-pdk defines ## Run LibreLane flow without magic DRC checks
 	SRAM_DEFINE=${SRAM_DEFINE} SLOT_DEFINE=${SLOT_DEFINE} librelane ${LIBRELANE_CONFIGS} ${LIBRELANE_OPTS} --save-views-to $(MAKEFILE_DIR)/final --skip Magic.DRC
 .PHONY: librelane-klayoutdrc
