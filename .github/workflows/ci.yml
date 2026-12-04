@@ -87,7 +87,7 @@ jobs:
       - name: Implement the Chip
         if: success() || failure()
         run: |
-          nix develop --command make librelane-condensed
+          nix develop --command make librelane-condensed-nodrc
       - name: Create summary
         if: success() || failure()
         run: |
@@ -103,16 +103,24 @@ jobs:
         with:
           name: ${{ matrix.slot }}_${{ matrix.domain }}_final
           path: final/*
+          if-no-files-found: error
+          overwrite: true
       - name: Upload image
         if: success() || failure()
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.slot }}_${{ matrix.domain }}_image
           path: final/render/*.png
-      - name: Run GL simulation
-        if: success() || failure()
-        run: |
-          nix develop --command make sim-gl
-          # cocotb also returns 0 upon failure
-          # check the simulation results
-          grep 'errors="0" failures="0"' cocotb/sim_build/results.xml
+          overwrite: true
+  precheck:
+    name: Wafer Space precheck
+    needs: [prepare, chip]
+    uses: ./.github/workflows/precheck.yml
+    with:
+      build_matrix: ${{ needs.prepare.outputs.matrix }}
+  test-gl:
+    name: Gate-level tests
+    needs: [prepare, chip]
+    uses: ./.github/workflows/test-gl.yml
+    with:
+      build_matrix: ${{ needs.prepare.outputs.matrix }}

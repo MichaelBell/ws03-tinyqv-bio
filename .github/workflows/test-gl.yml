@@ -1,0 +1,46 @@
+name: Gate-level tests
+
+on:
+  workflow_call:
+    inputs:
+      build_matrix:
+        description: Matrix of chip builds whose artifacts are available
+        required: true
+        type: string
+
+jobs:
+  test:
+    name: Run gate-level simulation
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix: ${{ fromJSON(inputs.build_matrix) }}
+      fail-fast: false
+    env:
+      SLOT: ${{ matrix.slot }}
+      SRAM: ${{ matrix.sram }}
+      PAD: ${{ matrix.pad }}
+      SCL: ${{ matrix.scl }}
+      WAVES: "0"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Download powered netlist
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.slot }}_${{ matrix.domain }}_final
+          path: final
+      - name: Setup Nix
+        uses: ./.github/actions/setup_nix
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          nix_cache_domain: ${{ vars.NIX_CACHE }}
+          nix_public_key: ${{ vars.NIX_PUBLIC_KEY }}
+      - name: Build with Nix
+        uses: ./.github/actions/build_nix
+        with:
+          nix_system: x86_64-linux
+      - name: Run gate-level tests
+        uses: ./.github/actions/run_chip_tests
+        with:
+          target: sim-gl

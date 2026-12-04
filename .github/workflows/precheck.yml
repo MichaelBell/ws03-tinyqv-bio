@@ -1,0 +1,54 @@
+name: Wafer Space precheck
+
+on:
+  workflow_call:
+    inputs:
+      build_matrix:
+        description: Matrix of chip builds whose artifacts are available
+        required: true
+        type: string
+
+jobs:
+  precheck:
+    name: Check the layout
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix: ${{ fromJSON(inputs.build_matrix) }}
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check out Wafer Space precheck
+        uses: actions/checkout@v6
+        with:
+          repository: wafer-space/gf180mcu-precheck
+          path: precheck
+      - name: Download built layout
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.slot }}_${{ matrix.domain }}_final
+          path: final
+      - name: Setup Nix
+        uses: ./.github/actions/setup_nix
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          nix_cache_domain: ${{ vars.NIX_CACHE }}
+          nix_public_key: ${{ vars.NIX_PUBLIC_KEY }}
+      - name: Run Wafer Space precheck
+        working-directory: precheck
+        env:
+          SLOT: ${{ matrix.slot }}
+          PDK: gf180mcuD
+          PDK_ROOT: ${{ github.workspace }}/precheck/gf180mcu
+        run: |
+          nix develop --command make clone-pdk
+          nix develop --command python3 precheck.py \
+            --input "$GITHUB_WORKSPACE/final/gds/chip_top.gds" \
+            --top chip_top --slot "$SLOT" \
+            --cob --threads 1 --workers max
+      - name: Upload precheck reports
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.slot }}_${{ matrix.domain }}_precheck
+          path: precheck/runs/*/*/reports/
+          overwrite: true
