@@ -81,10 +81,11 @@ jobs:
             user_peripherals.spi,
             user_peripherals.uart,
             user_peripherals.game_pmod,
-            user_peripherals.pulse_transmitter.test,
-            user_peripherals.pwl_synth.test,
-            user_peripherals.ubcd.test
+            user_peripherals.pwl_synth.test
         run: |
+          if [[ "$SLOT" != "0p5x0p5" ]]; then
+            export COCOTB_TEST_MODULES="$COCOTB_TEST_MODULES,user_peripherals.pulse_transmitter.test,user_peripherals.ubcd.test"
+          fi
           nix develop --command make sim
           # Cocotb can exit successfully even when tests fail.
           test -s cocotb/sim_build/results.xml
