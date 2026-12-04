@@ -113,8 +113,8 @@ class TinyQV:
         return await self._read_reg(reg, InstructionLW)
 
     async def is_interrupt_asserted(self):
-        """Check the peripheral's primary interrupt (RX for UART)."""
-        if self.peripheral_num not in (2, 4):
+        """Check the peripheral's primary interrupt (RX for UART and USB CDC)."""
+        if self.peripheral_num not in (2, 4, 7):
             return False
 
         await chip_top_utils.stop_nops()
