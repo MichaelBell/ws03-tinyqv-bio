@@ -38,6 +38,8 @@ module usb_cdc
     // frame_o shall be last recognized USB frame number sent by USB host.
     output        configured_o,
     // While USB_CDC is in configured state, configured_o shall be high.
+    output        usb_reset_o,
+    // Active high while the USB bus reset clears both endpoints. Synchronous to clk_i.
 
     // ---- to USB bus physical transmitters/receivers --------------
     output        dp_pu_o,
@@ -69,7 +71,7 @@ module usb_cdc
    wire             stall, ctrl_stall;
    wire             in_toggle_reset;
    wire             out_toggle_reset;
-   wire             rstn, usb_reset;
+   wire             rstn;
    wire             in_ready, ctrl_in_ready, bulk_in_ready;
    wire             in_data_ack;
    wire             out_ready, ctrl_out_ready, bulk_out_ready;
@@ -101,7 +103,7 @@ module usb_cdc
          .ENDP_CTRL(ENDP_CTRL),
          .ENDP_BULK(ENDP_BULK),
          .BIT_SAMPLES(BIT_SAMPLES))
-   u_sie (.usb_reset_o(usb_reset),
+   u_sie (.usb_reset_o(usb_reset_o),
           .dp_pu_o(dp_pu_o),
           .tx_en_o(tx_en_o),
           .dp_tx_o(dp_tx_o),
@@ -150,7 +152,7 @@ module usb_cdc
                 .out_toggle_reset_o(out_toggle_reset),
                 .clk_i(clk_i),
                 .rstn_i(rstn),
-                .usb_reset_i(usb_reset),
+                .usb_reset_i(usb_reset_o),
                 .out_data_i(out_data),
                 .out_valid_i(out_valid),
                 .out_err_i(out_err),
@@ -174,7 +176,7 @@ module usb_cdc
                 .clk_i(clk_i),
                 .app_clk_i(app_clk_i),
                 .rstn_i(rstn),
-                .usb_reset_i(usb_reset),
+                .usb_reset_i(usb_reset_o),
                 .out_data_i(out_data),
                 .out_valid_i(out_valid),
                 .out_err_i(out_err),
