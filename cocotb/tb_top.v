@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 `default_nettype none
 
 `include "slot_defines.svh"
@@ -35,6 +36,16 @@ module tb_top #(
     assign uart_rts = bidir_PAD[41];
     assign debug_uart_tx = bidir_PAD[42];
 
+    // The USB host releases both lines between packets. Its pulldowns are
+    // weaker than the device's D+ pullup and either side's active drivers.
+    reg [1:0] usb_host_drive = 2'bzz;
+    assign {bidir_PAD[43], bidir_PAD[44]} = usb_host_drive;
+    pulldown (weak0) usb_dp_pulldown (bidir_PAD[43]);
+    pulldown (weak0) usb_dn_pulldown (bidir_PAD[44]);
+    wire [1:0] usb_bus = {bidir_PAD[43], bidir_PAD[44]};
+    wire usb_dp = bidir_PAD[43];
+    wire usb_dn = bidir_PAD[44];
+
     wire clk_PAD;
     wire rst_n_PAD;
     `ifndef SLOT_0P5X0P5
@@ -63,5 +74,18 @@ module tb_top #(
         .bidir_PAD(bidir_PAD)
     );
 
+endmodule
+
+// Digital simulation model for the custom D+ pad. The physical IP's Verilog
+// view is a black box. The pullup models attachment to a full-speed host.
+module gf180mcu_tnt_io__bi_24t_usb (
+    input wire CS, SL, IE, OE, PU, PD, A,
+    inout wire PAD,
+    output wire Y,
+    inout wire VDD, VSS, DVDD, DVSS
+);
+    bufif1 #1 (PAD, A, OE);
+    assign (pull1, pull0) #1 PAD = OE ? 1'bz : PU ? 1'b1 : PD ? 1'b0 : 1'bz;
+    and #1 (Y, PAD, IE);
 endmodule
 

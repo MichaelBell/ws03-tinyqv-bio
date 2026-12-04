@@ -80,6 +80,7 @@ jobs:
             user_peripherals.gpio,
             user_peripherals.spi,
             user_peripherals.uart,
+            user_peripherals.usbcdc,
             user_peripherals.game_pmod,
             user_peripherals.pwl_synth.test
         run: |
