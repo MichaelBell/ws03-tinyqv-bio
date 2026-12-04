@@ -93,7 +93,7 @@ async def test_start(dut):
 
     # Read ID
     await send_instr(dut, InstructionLW(x1, tp, 0x8).encode())
-    assert await read_reg(dut, x1) == ord('3') | (ord('_') << 8) | (ord('S') << 16) | (ord('W') << 24)
+    assert await read_reg(dut, x1) == ord('3') | (ord('0') << 8) | (ord('S') << 16) | (ord('W') << 24)
 
     # Check BIO ID
     await send_instr(dut, InstructionLUI(a0, 0x9000).encode())
@@ -124,6 +124,20 @@ async def test_start(dut):
             await send_instr(dut, InstructionADDI(x0, x0, 0).encode())
         for j in range(32):
             assert dut.bidir_PAD.value[j+8] == (1 if (gpio_out >> j) & 1 else 0)
+
+    if slot != "0p5x0p5":
+        assert dut.debug_led.value == 0
+        await send_instr(dut, InstructionLW(x1, tp, 0x4).encode())
+        assert await read_reg(dut, x1) == 0
+        await send_instr(dut, InstructionADDI(x1, x0, 1).encode())
+        await send_instr(dut, InstructionSW(tp, x1, 0x4).encode())
+        await send_instr(dut, InstructionLW(a0, tp, 0x4).encode())
+        assert await read_reg(dut, a0) == 1
+        assert dut.debug_led.value == 1
+        await send_instr(dut, InstructionSW(tp, x0, 0x4).encode())
+        for _ in range(3):
+            await send_instr(dut, InstructionADDI(x0, x0, 0).encode())        
+        assert dut.debug_led.value == 0
 
     logger.info("Done!")
 
