@@ -2,7 +2,7 @@
 
 define_pdn_grid \
     -macro \
-    -instances i_chip_core.tt.i_tinyqv.cpu.i_scratch.i_sram \
+    -instances {i_chip_core.tt.i_tinyqv.cpu.i_scratch.i_sram.*} \
     -name sram_macros_NS \
     -starts_with POWER \
     -halo "$::env(PDN_HORIZONTAL_HALO) $::env(PDN_VERTICAL_HALO)"
