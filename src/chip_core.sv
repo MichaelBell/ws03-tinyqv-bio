@@ -42,6 +42,7 @@ module chip_core #(
     wire usb_tx_en;
     wire audio_l;
     wire audio_r;
+    wire led;
 
     assign bidir_ie[44:0] = '1;
 
@@ -78,10 +79,10 @@ module chip_core #(
         assign bidir_ie[47:46] = '0;
     end
 
-    if (NUM_BIDIR_PADS > 48) begin : unused_bidir
-        assign bidir_out[NUM_BIDIR_PADS-1:48] = '0;
-        assign bidir_oe[NUM_BIDIR_PADS-1:48] = '0;
-        assign bidir_ie[NUM_BIDIR_PADS-1:48] = '1;
+    if (NUM_BIDIR_PADS >= 49) begin : led_bidir
+        assign bidir_out[NUM_BIDIR_PADS-1:48] = {(NUM_BIDIR_PADS-48){led}};
+        assign bidir_oe[NUM_BIDIR_PADS-1:48] = '1;
+        assign bidir_ie[NUM_BIDIR_PADS-1:48] = '0;
     end
     
     tinyQV_top tt(
@@ -112,6 +113,7 @@ module chip_core #(
         .usb_tx_en(usb_tx_en),
         .audio_l(audio_l),
         .audio_r(audio_r),
+        .led(led),
         .clk(clk),
         .rst_n(rst_n)
     );

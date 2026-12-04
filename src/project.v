@@ -36,12 +36,14 @@ module tinyQV_top #(
     output wire       debug_uart_txd,
     output wire       audio_l,
     output wire       audio_r,
+    output reg        led,
     input  wire       clk,
     input  wire       rst_n
 );
 
     // Address to peripheral map
     localparam PERI_NONE = 4'h0;
+    localparam PERI_LED = 4'h1;
     localparam PERI_ID = 4'h2;
     localparam PERI_DEBUG_UART = 4'h6;
     localparam PERI_DEBUG_UART_STATUS = 4'h7;    
@@ -300,7 +302,8 @@ module tinyQV_top #(
     // Read data
     always @(*) begin
         case (connect_peripheral)
-            PERI_ID:          data_from_read = "WS_3";
+            PERI_LED:         data_from_read = {31'h0, led};
+            PERI_ID:          data_from_read = "WS03";
             PERI_DEBUG_UART_STATUS: data_from_read = {31'h0, debug_uart_tx_busy};
             PERI_TIME_LIMIT:  data_from_read = {25'h0, time_limit, 2'b11};
             PERI_BIO_SEL:     data_from_read = bio_sel;
@@ -341,6 +344,14 @@ module tinyQV_top #(
         end
     end
     assign time_pulse = time_count == {time_limit, 2'b11};
+
+    always @(posedge clk) begin
+        if (!rst_reg_n) begin
+            led <= 0;
+        end else if (write_n != 2'b11) begin
+            if (connect_peripheral == PERI_LED) led <= data_to_write[0];
+        end
+    end
 
     always @(posedge clk) begin
         if (!rst_reg_n) begin

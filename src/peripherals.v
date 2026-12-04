@@ -322,7 +322,7 @@ module tinyQV_peripherals #(
     assign audio_l = uo_out_from_user_peri[5][0];
     assign audio_r = uo_out_from_user_peri[5][1];
 
-    tqvp_rebelmike_vga_gfx i_user_peri06 (
+    tqvp_rebelmike_vga_gfx #(.NUM_GPIO(NUM_GPIO)) i_user_peri06 (
         .clk(clk),
         .rst_n(rst_n_rebuf),
 

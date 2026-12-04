@@ -44,6 +44,7 @@ Testing!!
 | Bidir[45] | Flash programming MISO |
 | Bidir[46] | Audio Left |
 | Bidir[47] | Audio Right |
+| Bidir[48] | LED |
 | Input[2]  | Flash programming MOSI |
 | Input[3]  | Flash programming CS (active low, pulled up) |
 | Prog_CLK  | Flash programming SCK |
@@ -80,7 +81,8 @@ On quarter slot the programmer must use the QSPI pins directly, these are releas
 
 | Register | Address | Description |
 | -------- | ------- | ----------- |
-| ID       | 0x8000008 (R) | Instance of TinyQV: "WS02" |
+| LED      | 0x8000004 (RW) | Bit 0 sets bidir[48], which can be used to light an LED |
+| ID       | 0x8000008 (R) | Instance of TinyQV: "WS03" |
 | DEBUG_UART_DATA | 0x8000018 (W) | Transmits the byte on the debug UART |
 | STATUS   | 0x800001C (R) | Bit 0 indicates whether the debug UART TX is busy, bytes should not be written to the data register while this bit is set. |
 

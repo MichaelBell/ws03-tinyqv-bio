@@ -20,6 +20,7 @@ module tb_top #(
     wire uart_tx;
     wire uart_rts;
     wire debug_uart_tx;
+    wire debug_led;
 
     reg [31:0] gpio_in;
     wire [7:0] uio;
@@ -35,6 +36,7 @@ module tb_top #(
     assign uart_tx = bidir_PAD[40];
     assign uart_rts = bidir_PAD[41];
     assign debug_uart_tx = bidir_PAD[42];
+    assign debug_led = bidir_PAD[NUM_BIDIR_PADS-1];
 
     // The USB host releases both lines between packets. Its pulldowns are
     // weaker than the device's D+ pullup and either side's active drivers.
