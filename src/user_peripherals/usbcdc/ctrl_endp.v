@@ -253,6 +253,7 @@ module ctrl_endp
 
    reg [1:0]               state_q, state_d;
    reg [BC_WIDTH-1:0]      byte_cnt_q, byte_cnt_d;
+   reg [BC_WIDTH-1:0]      in_acked_cnt_q;
    reg [BC_WIDTH-1:0]      max_length_q, max_length_d;
    reg                     in_dir_q, in_dir_d;
    reg                     class_q, class_d;
@@ -272,6 +273,7 @@ module ctrl_endp
 
    wire                    clk_gate;
    wire                    rstn;
+   wire                    ctrl_read_data;
 
    assign configured_o = (dev_state_qq == CONFIGURED_STATE) ? 1'b1 : 1'b0;
    assign addr_o = addr_qq;
@@ -283,6 +285,7 @@ module ctrl_endp
    assign out_toggle_reset_o = out_toggle_reset;
 
    assign clk_gate = in_ready_i | out_ready_i;
+   assign ctrl_read_data = (state_q == ST_DATA && in_dir_q);
 
    always @(posedge clk_i or negedge rstn_i) begin
       if (~rstn_i) begin
@@ -309,6 +312,7 @@ module ctrl_endp
       if (~rstn) begin
          state_q <= ST_IDLE;
          byte_cnt_q <= 'd0;
+         in_acked_cnt_q <= 'd0;
          max_length_q <= 'd0;
          in_dir_q <= 1'b0;
          class_q <= 1'b0;
@@ -319,9 +323,14 @@ module ctrl_endp
          addr_qq <= 7'd0;
          in_endp_q <= 1'b0;
       end else begin
+         // Load the last ACKed position before in_req_q enables the first byte.
+         if (ctrl_read_data && in_req_i && !in_req_q)
+           byte_cnt_q <= in_acked_cnt_q;
+         else if (clk_gate)
+           byte_cnt_q <= byte_cnt_d;
+
          if (clk_gate) begin
             state_q <= state_d;
-            byte_cnt_q <= byte_cnt_d;
             max_length_q <= max_length_d;
             in_dir_q <= in_dir_d;
             class_q <= class_d;
@@ -332,12 +341,17 @@ module ctrl_endp
             addr_qq <= addr_dd;
             in_endp_q <= in_endp_d;
          end
+
+         if (out_ready_i && setup_i)
+           in_acked_cnt_q <= 'd0;
+         else if (out_ready_i && in_data_ack_i && ctrl_read_data)
+           in_acked_cnt_q <= byte_cnt_q;
       end
    end
 
    always @(/*AS*/addr_q or addr_qq or byte_cnt_q or class_q
             or dev_state_q or dev_state_qq or in_data_ack_i
-            or in_dir_q or in_endp_q or in_req_q or max_length_q
+            or in_dir_q or in_endp_q or in_ready_i or in_req_q or max_length_q
             or out_data_i or out_err_i or out_valid_i or rec_q
             or req_q or setup_i or state_q) begin
       state_d = state_q;
@@ -714,7 +728,7 @@ module ctrl_endp
                        end else
                          state_d = ST_STALL;
                     end else begin
-                       if (in_req_q == 1'b1)
+                       if (in_ready_i == 1'b1)
                          byte_cnt_d = byte_cnt_q + 1;
                        case (req_q)
                          REQ_GET_CONFIGURATION : begin

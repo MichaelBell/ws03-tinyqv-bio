@@ -40,13 +40,14 @@ module tqvp_usb_cdc #(
 
     wire       usb_in_ready;
     wire       configured;
+    wire       usb_reset;
 
     // Buffer one byte of received data
     reg uart_rx_buffered;
     reg [7:0] uart_rx_buf_data;
 
     always @(posedge clk) begin
-        if (!rst_n) begin
+        if (!rst_n || usb_reset) begin
             uart_rx_buffered <= 0;
         end else begin
             if (uart_rx_buffered == 0) begin
@@ -78,6 +79,7 @@ module tqvp_usb_cdc #(
   ) u_usb_cdc (
       .frame_o(),
       .configured_o(configured),
+      .usb_reset_o(usb_reset),
 
       .app_clk_i(clk),
       .clk_i(clk),

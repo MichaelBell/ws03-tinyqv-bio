@@ -47,11 +47,13 @@ class UsbHost:
     def __init__(self, dut):
         self.dut = dut
 
-    async def reset_bus(self):
-        # Wait for the device's D+ pullup, then hold SE0 past the PHY reset threshold.
+    async def wait_for_attach(self):
         assert int(self.dut.usb_bus.value) == SE0
         await with_timeout(RisingEdge(self.dut.usb_dp), 20, "ms")
         await Timer(100, "us")
+
+    async def reset_bus(self):
+        # Hold SE0 past the PHY reset threshold.
         assert int(self.dut.usb_bus.value) == J
         self.dut.usb_host_drive.value = SE0
         await Timer(10, "us")
@@ -140,6 +142,11 @@ class UsbHost:
     async def send_data(self, pid, payload):
         await self.send(bytes([pid]) + payload + data_crc(payload))
 
+    async def write_data(self, address, endpoint, pid, payload):
+        await self.token(OUT, address, endpoint)
+        await self.send_data(pid, payload)
+        await self.expect_handshake(ACK)
+
     async def read_data(self, address, endpoint, pid):
         await self.token(IN, address, endpoint)
         packet = await self.receive()
@@ -153,19 +160,20 @@ class UsbHost:
         await self.send_data(DATA0, pack("<BBHHH", request_type, request, value, 0, length))
         await self.expect_handshake(ACK)
 
-    async def get_descriptor(self, address, descriptor_type, length):
+    async def get_descriptor(self, address, descriptor_type, length, *, retry_packets=False):
         await self.setup(address, 0x80, GET_DESCRIPTOR, descriptor_type << 8, length)
         descriptor = bytearray()
         pid = DATA1
         while len(descriptor) < length:
             payload = await self.read_data(address, CTRL_ENDPOINT, pid)
             assert len(payload) == min(length - len(descriptor), MAX_PACKET_SIZE)
+            if retry_packets:
+                replay = await self.read_data(address, CTRL_ENDPOINT, pid)
+                assert replay == payload, f"Control IN retry changed data at offset {len(descriptor)}"
             descriptor.extend(payload)
             await self.acknowledge()
             pid ^= DATA0 ^ DATA1
-        await self.token(OUT, address, CTRL_ENDPOINT)
-        await self.send_data(DATA1, b"")
-        await self.expect_handshake(ACK)
+        await self.write_data(address, CTRL_ENDPOINT, DATA1, b"")
         return descriptor
 
     async def control_write(self, address, request, value):
@@ -193,9 +201,12 @@ async def test_enumeration_and_bulk_transfer(dut):
     tqv = TinyQV(dut, PERIPHERAL_NUM)
     host = UsbHost(dut)
     await tqv.reset(gpio_outputs=0)
+    await host.wait_for_attach()
     await host.reset_bus()
 
-    device = await host.get_descriptor(0, 1, 18)
+    # Withhold the ACK from the first transmission of each packet, including
+    # the final short packet. After the retry is acknowledged, the transfer advances.
+    device = await host.get_descriptor(0, 1, 18, retry_packets=True)
     assert device[:8] == bytes([18, 1, 0, 2, 2, 0, 0, MAX_PACKET_SIZE])
     assert device[17] == 1  # bNumConfigurations
 
@@ -241,12 +252,28 @@ async def test_enumeration_and_bulk_transfer(dut):
     assert await tqv.read_reg(STATUS_REG) == CONFIGURED
     assert not await tqv.is_interrupt_asserted()
 
-    await host.token(OUT, DEVICE_ADDRESS, BULK_ENDPOINT)
-    await host.send_data(DATA0, rx_data)
-    await host.expect_handshake(ACK)
+    await host.write_data(DEVICE_ADDRESS, BULK_ENDPOINT, DATA0, rx_data)
     for byte in rx_data:
         assert await tqv.read_reg(STATUS_REG) == CONFIGURED | RX_READY
         assert await tqv.is_interrupt_asserted()
         assert await tqv.read_reg(DATA_REG) == byte
+    assert await tqv.read_reg(STATUS_REG) == CONFIGURED
+    assert not await tqv.is_interrupt_asserted()
+
+    # Leave one byte in the MMIO buffer and another in the USB FIFO across reset.
+    await host.write_data(DEVICE_ADDRESS, BULK_ENDPOINT, DATA1, b"\xa6\x5c")
+    assert await tqv.read_reg(STATUS_REG) & RX_READY
+    assert await tqv.is_interrupt_asserted()
+    await host.reset_bus()
+    assert not await tqv.read_reg(STATUS_REG) & RX_READY, "USB reset left RX_READY set"
+    assert not await tqv.is_interrupt_asserted()
+
+    await host.control_write(0, SET_ADDRESS, DEVICE_ADDRESS)
+    await host.control_write(DEVICE_ADDRESS, SET_CONFIGURATION, 1)
+    assert await tqv.read_reg(STATUS_REG) == CONFIGURED
+    await host.write_data(DEVICE_ADDRESS, BULK_ENDPOINT, DATA0, b"\x91")
+    assert await tqv.read_reg(STATUS_REG) == CONFIGURED | RX_READY
+    assert await tqv.is_interrupt_asserted()
+    assert await tqv.read_reg(DATA_REG) == 0x91
     assert await tqv.read_reg(STATUS_REG) == CONFIGURED
     assert not await tqv.is_interrupt_asserted()
