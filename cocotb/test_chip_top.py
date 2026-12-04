@@ -245,18 +245,26 @@ async def test_scratch_memory(dut):
     # Start up
     await start_up(dut)
 
-    RAM_SIZE = 256 if slot == "0p5x0p5" else 512
+    if slot == "0p5x0p5":
+        RAM_SIZE = 256
+        RAM_BASE = 0x300
+    elif slot == "0p5x1":
+        RAM_SIZE = 512
+        RAM_BASE = 0x400
+    else:
+        RAM_SIZE = 1024 + 512
+        RAM_BASE = 0x800
     logger.info(f"Running the Scratch memory test for slot {slot}, {RAM_SIZE} bytes...")
 
     RAM = [0]*RAM_SIZE
     for i in range(0, RAM_SIZE, 4):
         await send_instr(dut, InstructionADDI(x1, x0, i).encode())
-        await send_instr(dut, InstructionSW(x0, x1, i-0x400).encode())
+        await send_instr(dut, InstructionSW(x0, x1, i-RAM_BASE).encode())
         RAM[i] = i & 0xff
         RAM[i+1] = i >> 8
 
     for i in range(0, RAM_SIZE, 4):
-        await send_instr(dut, InstructionLW(x1, x0, i-0x400).encode())
+        await send_instr(dut, InstructionLW(x1, x0, i-RAM_BASE).encode())
         assert await read_reg(dut, x1) == i
 
     mask = [0xfff, 0xffe, 0xffc, 0xff8, 0xff0]
@@ -278,11 +286,11 @@ async def test_scratch_memory(dut):
             await send_instr(dut, InstructionLUI(a3, (write_val4 >> 12) + ((write_val4 >> 11) & 1)).encode())
             await send_instr(dut, InstructionADDI(a3, a3, (write_val4 & 0xfff) - (0x1000 if write_val4 & 0x800 else 0)).encode())
 
-        if write_len == 0: await send_instr(dut, InstructionSB(x0, a0, write_addr-0x400).encode())
-        elif write_len == 1: await send_instr(dut, InstructionSH(x0, a0, write_addr-0x400).encode())
-        elif write_len == 2: await send_instr(dut, InstructionSW(x0, a0, write_addr-0x400).encode())
-        elif write_len == 3: await send_instr(dut, encode_sw2(x0, a0, write_addr-0x400))
-        else: await send_instr(dut, encode_sw4(x0, a0, write_addr-0x400))
+        if write_len == 0: await send_instr(dut, InstructionSB(x0, a0, write_addr-RAM_BASE).encode())
+        elif write_len == 1: await send_instr(dut, InstructionSH(x0, a0, write_addr-RAM_BASE).encode())
+        elif write_len == 2: await send_instr(dut, InstructionSW(x0, a0, write_addr-RAM_BASE).encode())
+        elif write_len == 3: await send_instr(dut, encode_sw2(x0, a0, write_addr-RAM_BASE))
+        else: await send_instr(dut, encode_sw4(x0, a0, write_addr-RAM_BASE))
 
         read_len = write_len
         read_addr = write_addr
@@ -314,11 +322,11 @@ async def test_scratch_memory(dut):
             RAM[write_addr + 14] = (write_val4 >> 16) & 0xff
             RAM[write_addr + 15] = (write_val4 >> 24) & 0xff
 
-        if read_len == 0: await send_instr(dut, InstructionLBU(a2, x0, read_addr-0x400).encode())
-        elif read_len == 1: await send_instr(dut, InstructionLHU(a2, x0, read_addr-0x400).encode())
-        elif read_len == 2: await send_instr(dut, InstructionLW(a2, x0, read_addr-0x400).encode())
-        elif read_len == 3: await send_instr(dut, encode_lw2(a2, x0, read_addr-0x400))
-        else: await send_instr(dut, encode_lw4(a2, x0, read_addr-0x400))
+        if read_len == 0: await send_instr(dut, InstructionLBU(a2, x0, read_addr-RAM_BASE).encode())
+        elif read_len == 1: await send_instr(dut, InstructionLHU(a2, x0, read_addr-RAM_BASE).encode())
+        elif read_len == 2: await send_instr(dut, InstructionLW(a2, x0, read_addr-RAM_BASE).encode())
+        elif read_len == 3: await send_instr(dut, encode_lw2(a2, x0, read_addr-RAM_BASE))
+        else: await send_instr(dut, encode_lw4(a2, x0, read_addr-RAM_BASE))
         assert await read_reg(dut, a2, read_len >= 3, read_len == 4) == read_val
         if read_len > 2:
             assert await read_reg(dut, a3) == read_val2
@@ -330,11 +338,11 @@ async def test_scratch_memory(dut):
         if random.randint(0, 1) == 0:
             read_len = random.randint(0,4)
             read_addr = random.randint(0,RAM_SIZE - (1 << read_len)) & mask[read_len]
-            if read_len == 0: await send_instr(dut, InstructionLB(a0, x0, read_addr-0x400).encode())
-            elif read_len == 1: await send_instr(dut, InstructionLH(a0, x0, read_addr-0x400).encode())
-            elif read_len == 2: await send_instr(dut, InstructionLW(a0, x0, read_addr-0x400).encode())
-            elif read_len == 3: await send_instr(dut, encode_lw2(a0, x0, read_addr-0x400))
-            else: await send_instr(dut, encode_lw4(a0, x0, read_addr-0x400))
+            if read_len == 0: await send_instr(dut, InstructionLB(a0, x0, read_addr-RAM_BASE).encode())
+            elif read_len == 1: await send_instr(dut, InstructionLH(a0, x0, read_addr-RAM_BASE).encode())
+            elif read_len == 2: await send_instr(dut, InstructionLW(a0, x0, read_addr-RAM_BASE).encode())
+            elif read_len == 3: await send_instr(dut, encode_lw2(a0, x0, read_addr-RAM_BASE))
+            else: await send_instr(dut, encode_lw4(a0, x0, read_addr-RAM_BASE))
             read_val = await read_reg(dut, a0, read_len >= 3)
             assert (read_val & 0xFF) == RAM[read_addr]
             if read_len > 0: assert ((read_val >> 8) & 0xFF) == RAM[read_addr+1]
@@ -353,9 +361,9 @@ async def test_scratch_memory(dut):
             await send_instr(dut, InstructionLUI(x1, (write_val >> 12) + ((write_val >> 11) & 1)).encode())
             await send_instr(dut, InstructionADDI(x1, x1, (write_val & 0xfff) - (0x1000 if write_val & 0x800 else 0)).encode())
 
-            if write_len == 0: await send_instr(dut, InstructionSB(x0, x1, write_addr-0x400).encode())
-            elif write_len == 1: await send_instr(dut, InstructionSH(x0, x1, write_addr-0x400).encode())
-            else: await send_instr(dut, InstructionSW(x0, x1, write_addr-0x400).encode())
+            if write_len == 0: await send_instr(dut, InstructionSB(x0, x1, write_addr-RAM_BASE).encode())
+            elif write_len == 1: await send_instr(dut, InstructionSH(x0, x1, write_addr-RAM_BASE).encode())
+            else: await send_instr(dut, InstructionSW(x0, x1, write_addr-RAM_BASE).encode())
 
             RAM[write_addr] = write_val & 0xff
             if write_len > 0: RAM[write_addr + 1] = (write_val >> 8) & 0xff
@@ -363,6 +371,73 @@ async def test_scratch_memory(dut):
                 RAM[write_addr + 2] = (write_val >> 16) & 0xff
                 RAM[write_addr + 3] = (write_val >> 24) & 0xff
 
+@cocotb.test(skip=slot in ["0p5x0p5", "0p5x1"])
+async def test_stack_memory(dut):
+    # Create a logger for this testbench
+    logger = cocotb.log
+
+    logger.info("Startup sequence...")
+
+    # Start up
+    await start_up(dut)
+
+    RAM_SIZE = 3 * 1024
+    RAM = [0]*RAM_SIZE
+    await send_instr(dut, InstructionADDI(sp, x0, -0x800).encode())
+    for i in range(0, RAM_SIZE, 4):
+        await send_instr(dut, InstructionLUI(x1, (i >> 12) + ((i >> 11) & 1)).encode())
+        await send_instr(dut, InstructionADDI(x1, x1, (i & 0xfff) - (0x1000 if i & 0x800 else 0)).encode())
+        await send_instr(dut, InstructionSW(sp, x1, i-0x800).encode())
+        RAM[i] = i & 0xff
+        RAM[i+1] = i >> 8
+
+    for i in range(0, RAM_SIZE, 4):
+        await send_instr(dut, InstructionLW(x1, sp, i-0x800).encode())
+        assert await read_reg(dut, x1) == i
+
+    mask = [0xfff, 0xffe, 0xffc]
+    for i in range(20):
+        write_len = 2
+        write_addr = random.randint(0,RAM_SIZE - (1 << write_len)) & mask[write_len]
+        write_val = random.randint(0,0xffffffff)
+        await send_instr(dut, InstructionLUI(x1, (write_val >> 12) + ((write_val >> 11) & 1)).encode())
+        await send_instr(dut, InstructionADDI(x1, x1, (write_val & 0xfff) - (0x1000 if write_val & 0x800 else 0)).encode())
+        await send_instr(dut, InstructionSW(sp, x1, write_addr-0x800).encode())
+
+        read_len = write_len
+        read_addr = write_addr
+        read_val = write_val
+
+        RAM[write_addr] = write_val & 0xff
+        RAM[write_addr + 1] = (write_val >> 8) & 0xff
+        RAM[write_addr + 2] = (write_val >> 16) & 0xff
+        RAM[write_addr + 3] = (write_val >> 24) & 0xff
+
+        await send_instr(dut, InstructionLW(x1, sp, read_addr-0x800).encode())
+        assert await read_reg(dut, x1) == read_val
+
+    for i in range(300):
+        if random.randint(0, 1) == 0:
+            read_len = 2
+            read_addr = random.randint(0,RAM_SIZE - (1 << read_len)) & mask[read_len]
+            await send_instr(dut, InstructionLW(x1, sp, read_addr-0x800).encode())
+            read_val = await read_reg(dut, x1)
+            assert (read_val & 0xFF) == RAM[read_addr]
+            assert ((read_val >> 8) & 0xFF) == RAM[read_addr+1]
+            assert ((read_val >> 16) & 0xFF) == RAM[read_addr+2]
+            assert ((read_val >> 24) & 0xFF) == RAM[read_addr+3]
+        else:
+            write_len = 2
+            write_addr = random.randint(0,RAM_SIZE - (1 << write_len)) & mask[write_len]
+            write_val = random.randint(0,0xffffffff)
+            await send_instr(dut, InstructionLUI(x1, (write_val >> 12) + ((write_val >> 11) & 1)).encode())
+            await send_instr(dut, InstructionADDI(x1, x1, (write_val & 0xfff) - (0x1000 if write_val & 0x800 else 0)).encode())
+            await send_instr(dut, InstructionSW(sp, x1, write_addr-0x800).encode())
+
+            RAM[write_addr] = write_val & 0xff
+            RAM[write_addr + 1] = (write_val >> 8) & 0xff
+            RAM[write_addr + 2] = (write_val >> 16) & 0xff
+            RAM[write_addr + 3] = (write_val >> 24) & 0xff
 
 @cocotb.test()
 async def test_bio_subword_access(dut):

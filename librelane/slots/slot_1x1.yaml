@@ -207,7 +207,7 @@ MACROS:
     instances:
       # Make sure to specify the SRAMs in pdn_cfg.tcl
       "i_chip_core.tt.i_tinyqv.cpu.i_scratch.i_sram":
-        location: [450, 450]
+        location: [1386, 450]
         orientation: S
 
   # 3.3V SRAM
@@ -251,3 +251,12 @@ MACROS:
       "i_chip_core.tt.i_bio.cores[3].i_femto_bio_core.i_femtoram.i_ram.ram1024.sram_1":
         location: [2965, 3900]
         orientation: E        
+      "i_chip_core.tt.i_tinyqv.cpu.i_scratch.i_sram00":
+        location: [450, 450]
+        orientation: S
+      "i_chip_core.tt.i_tinyqv.cpu.i_scratch.i_sram01":
+        location: [762, 450]
+        orientation: S
+      "i_chip_core.tt.i_tinyqv.cpu.i_scratch.i_sram02":
+        location: [1074, 450]
+        orientation: S
