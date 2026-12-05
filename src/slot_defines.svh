@@ -13,7 +13,7 @@
 `define NUM_ANALOG_PADS 0
 
 `define NUM_BIO_CORES 4
-`define BIO_RAM_WIDTH 11
+`define BIO_RAM_WIDTH 12
 
 `endif
 

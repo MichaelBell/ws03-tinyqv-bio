@@ -117,7 +117,7 @@ Event status bits 31-24 are not configurable as in Baochip BIO, they flag FIFO f
 
 | Register | Address | Description |
 | -------- | ------- | ----------- |
-| MTIME_DIVIDER | 0x800002C | MTIME counts at clock / (MTIME_DIVIDER + 1).  Bits 0 and 1 are fixed at 1, so multiples of 4MHz are supported. |
+| MTIME_DIVIDER | 0x800002C | MTIME counts at clock / (MTIME_DIVIDER + 1). |
 | MTIME    | 0xFFFFF00 (RW) | Get/set the 1MHz time count |
 | MTIMECMP | 0xFFFFF04 (RW) | Get/set the time to trigger the timer interrupt |
 
