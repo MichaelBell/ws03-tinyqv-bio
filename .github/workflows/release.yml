@@ -1,0 +1,117 @@
+name: Release GDS
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the existing GitHub release
+        required: true
+        type: string
+
+concurrency:
+  group: release-gds-${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  release-assets:
+    name: Attach GDS files to the release
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Find CI artifacts for the release commit
+        id: find-build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit="$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            gh release view -- "$RELEASE_TAG" > /dev/null
+            tag=$(jq -rn --arg tag "$RELEASE_TAG" '$tag | @uri')
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$tag" --jq .sha)
+          fi
+
+          api="repos/$GITHUB_REPOSITORY/actions"
+          run_ids=$(gh api --method GET --paginate --slurp "$api/workflows/ci.yml/runs" \
+            -f head_sha="$commit" -F per_page=100 | jq -r --arg sha "$commit" '
+              [.[].workflow_runs[]
+                | select(.head_sha == $sha and (.event | IN("push", "workflow_dispatch")))]
+              | sort_by(.created_at) | reverse | .[].id
+            ')
+
+          for run_id in $run_ids; do
+            artifact_ids=$(gh api --paginate --slurp "$api/runs/$run_id/artifacts?per_page=100" | jq -r '
+              [.[].artifacts[] | select(.name | IN(
+                "0p5x0p5_default_final", "0p5x1_default_final", "1x0p5_default_final", "1x1_default_final"
+              ))]
+              | group_by(.name) | map(max_by(.id) | select(.expired == false))
+              | select(length == 4) | map(.id) | join(",")
+            ')
+            if [[ -z "$artifact_ids" ]]; then
+              printf 'CI run %s is missing one or more unexpired slot artifacts.\n' "$run_id"
+              continue
+            fi
+
+            # CI can upload layouts from failed builds. Check each build job's latest result.
+            builds_ready=$(gh api --paginate --slurp "$api/runs/$run_id/jobs?filter=all&per_page=100" | jq -r '
+              [.[].jobs[] | select(.name | startswith("Build the Chip ("))]
+              | group_by(.name) | map(max_by(.id))
+              | length == 4 and all(.[]; .conclusion == "success")
+            ')
+            if [[ "$builds_ready" != true ]]; then
+              printf 'CI run %s does not have four successful chip builds.\n' "$run_id"
+              continue
+            fi
+
+            printf 'run_id=%s\nartifact_ids=%s\n' "$run_id" "$artifact_ids" >> "$GITHUB_OUTPUT"
+            printf 'Using [CI run %s](%s/%s/actions/runs/%s) for commit `%s`.\n' \
+              "$run_id" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$run_id" "$commit" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          done
+
+          printf '::error::No CI run for commit %s has four successful chip builds with unexpired artifacts. Rerun this workflow after the matching CI builds are available.\n' "$commit"
+          exit 1
+      - name: Download slot builds
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.find-build.outputs.run_id }}
+          artifact-ids: ${{ steps.find-build.outputs.artifact_ids }}
+          path: slot-builds
+      - name: Compress GDS files and record their uncompressed checksums
+        run: |
+          mkdir release
+          cd release
+
+          package_gds() {
+            local slot="$1"
+            local filename="$2.gds"
+            local source="../slot-builds/${slot}_default_final/gds/chip_top.gds"
+
+            if [[ ! -s "$source" ]]; then
+              printf 'Missing or empty GDS for slot %s (%s)\n' "$slot" "$source" >&2
+              return 1
+            fi
+            mv "$source" "$filename"
+            sha256sum "$filename" >> SHA256SUMS
+            gzip -n "$filename"
+          }
+
+          package_gds 0p5x0p5 tqvf
+          package_gds 0p5x1 tqvg
+          package_gds 1x0p5 tqvh
+          package_gds 1x1 tqvi
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload --clobber -- "$RELEASE_TAG" release/*.gds.gz
+          gh release upload --clobber -- "$RELEASE_TAG" release/SHA256SUMS
