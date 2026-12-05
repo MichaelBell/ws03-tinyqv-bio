@@ -73,6 +73,37 @@ module internal_ram #(parameter RAM_WIDTH=11) (
         {sram_cen, sram_gwen, sram_addr, sram_data_in} = {cen, gwen, addr, data_in};
 
     generate
+        if (RAM_WIDTH == 10) begin : ram512
+            gf180mcu_ocd_ip_sram__sram512x8m8wm1 sram_0 (
+                `ifdef USE_POWER_PINS_FOR_RAM
+                .VDD  (VDD),
+                .VSS  (VSS),
+                `endif
+
+                .CLK  (clk),
+                .CEN  (sram_cen),
+                .GWEN (sram_gwen[0]),
+                .WEN  (8'b0),
+                .A    (sram_addr),
+                .D    (sram_data_in[7:0]),
+                .Q    (data_out[7:0])
+            );
+
+            gf180mcu_ocd_ip_sram__sram512x8m8wm1 sram_1 (
+                `ifdef USE_POWER_PINS_FOR_RAM
+                .VDD  (VDD),
+                .VSS  (VSS),
+                `endif
+
+                .CLK  (clk),
+                .CEN  (sram_cen),
+                .GWEN (sram_gwen[1]),
+                .WEN  (8'b0),
+                .A    (sram_addr),
+                .D    (sram_data_in[15:8]),
+                .Q    (data_out[15:8])
+            );
+        end
         if (RAM_WIDTH == 11) begin : ram1024
             gf180mcu_ocd_ip_sram__sram1024x8m8wm1 sram_0 (
                 `ifdef USE_POWER_PINS_FOR_RAM
@@ -104,36 +135,52 @@ module internal_ram #(parameter RAM_WIDTH=11) (
                 .Q    (data_out[15:8])
             );
         end
-        if (RAM_WIDTH == 10) begin : ram512
-            gf180mcu_ocd_ip_sram__sram512x8m8wm1 sram_0 (
-                `ifdef USE_POWER_PINS_FOR_RAM
-                .VDD  (VDD),
-                .VSS  (VSS),
-                `endif
+        if (RAM_WIDTH >= 12) begin : ramextra
+            localparam BANK_BITS = RAM_WIDTH - 11;
+            localparam NUM_BANKS = 1 << BANK_BITS;
+            wire [BANK_BITS-1:0] bank = sram_addr[RAM_WIDTH-2:10];
+            wire [15:0] bank_data_out [0:NUM_BANKS-1];
 
-                .CLK  (clk),
-                .CEN  (sram_cen),
-                .GWEN (sram_gwen[0]),
-                .WEN  (8'b0),
-                .A    (sram_addr),
-                .D    (sram_data_in[7:0]),
-                .Q    (data_out[7:0])
-            );
+            // The SRAM output belongs to the address sampled on the rising edge.
+            reg [BANK_BITS-1:0] read_bank;
+            always @(posedge clk)
+                read_bank <= bank;
 
-            gf180mcu_ocd_ip_sram__sram512x8m8wm1 sram_1 (
-                `ifdef USE_POWER_PINS_FOR_RAM
-                .VDD  (VDD),
-                .VSS  (VSS),
-                `endif
+            genvar i;
+            for (i = 0; i < NUM_BANKS; i = i + 1) begin : gen
+                wire [1:0] bank_gwen = sram_gwen | {2{bank != i[BANK_BITS-1:0]}};
+                gf180mcu_ocd_ip_sram__sram1024x8m8wm1 sram_0 (
+                    `ifdef USE_POWER_PINS_FOR_RAM
+                    .VDD  (VDD),
+                    .VSS  (VSS),
+                    `endif
 
-                .CLK  (clk),
-                .CEN  (sram_cen),
-                .GWEN (sram_gwen[1]),
-                .WEN  (8'b0),
-                .A    (sram_addr),
-                .D    (sram_data_in[15:8]),
-                .Q    (data_out[15:8])
-            );
+                    .CLK  (clk),
+                    .CEN  (sram_cen),
+                    .GWEN (bank_gwen[0]),
+                    .WEN  (8'b0),
+                    .A    (sram_addr[9:0]),
+                    .D    (sram_data_in[7:0]),
+                    .Q    (bank_data_out[i][7:0])
+                );
+
+                gf180mcu_ocd_ip_sram__sram1024x8m8wm1 sram_1 (
+                    `ifdef USE_POWER_PINS_FOR_RAM
+                    .VDD  (VDD),
+                    .VSS  (VSS),
+                    `endif
+
+                    .CLK  (clk),
+                    .CEN  (sram_cen),
+                    .GWEN (bank_gwen[1]),
+                    .WEN  (8'b0),
+                    .A    (sram_addr[9:0]),
+                    .D    (sram_data_in[15:8]),
+                    .Q    (bank_data_out[i][15:8])
+                );
+            end
+
+            assign data_out = bank_data_out[read_bank];
         end
     endgenerate
 

@@ -102,7 +102,7 @@ async def test_start(dut):
     if slot == "0p5x0p5":
         bio_config = 0x04000180
     elif slot == "1x1":
-        bio_config = 0x08000480
+        bio_config = 0x10000480
     else:
         bio_config = 0x08000380
     assert await read_reg(dut, x1) == bio_config
@@ -485,29 +485,43 @@ async def test_bio_core_memory(dut):
     # Start up
     await start_up(dut)
 
-    RAM_SIZE = 1024 if slot == "0p5x0p5" else 2048
     if slot == "0p5x0p5":
         CORES = 1
+        RAM_SIZE = 1024
     elif slot == "1x1":
         CORES = 4
+        RAM_SIZE = 4096
     else:
         CORES = 3
+        RAM_SIZE = 2048
 
     for core in range(CORES):
         logger.info(f"Running the BIO memory test, {RAM_SIZE} bytes on core {core}...")
 
-        RAM_BASE = 0x9009000 + 0x2000 * core
+        RAM_BASE = 0x9008000 + 0x2000 * core
         RAM = [0]*RAM_SIZE
-        await send_instr(dut, InstructionLUI(sp, RAM_BASE >> 12).encode())
+        await send_instr(dut, InstructionLUI(sp, (RAM_BASE >> 12) + 1).encode())
+        await send_instr(dut, InstructionADDI(sp, sp, -0x800).encode())
+
+        if RAM_SIZE == 4096:
+            # Use different upper and lower halfwords at the same index in each bank.
+            bank_words = (0x12345678, 0x9abcdef0)
+            for bank, word in enumerate(bank_words):
+                await load_val(dut, x1, word)
+                await send_instr(dut, InstructionSW(sp, x1, (bank - 1) * 0x800).encode())
+            for bank, word in enumerate(bank_words):
+                await send_instr(dut, InstructionLW(x1, sp, (bank - 1) * 0x800).encode())
+                assert await read_reg(dut, x1) == word, f"BIO core {core}, SRAM bank {bank}"
+
         for i in range(0, RAM_SIZE, 4):
             await send_instr(dut, InstructionLUI(x1, (i >> 12) + ((i >> 11) & 1)).encode())
             await send_instr(dut, InstructionADDI(x1, x1, (i & 0xfff) - (0x1000 if i & 0x800 else 0)).encode())
-            await send_instr(dut, InstructionSW(sp, x1, i).encode())
+            await send_instr(dut, InstructionSW(sp, x1, i-0x800).encode())
             RAM[i] = i & 0xff
             RAM[i+1] = i >> 8
 
         for i in range(0, RAM_SIZE, 4):
-            await send_instr(dut, InstructionLW(x1, sp, i).encode())
+            await send_instr(dut, InstructionLW(x1, sp, i-0x800).encode())
             assert await read_reg(dut, x1) == i
 
         mask = [0xfff, 0xffe, 0xffc]
@@ -517,7 +531,7 @@ async def test_bio_core_memory(dut):
             write_val = random.randint(0,0xffffffff)
             await send_instr(dut, InstructionLUI(x1, (write_val >> 12) + ((write_val >> 11) & 1)).encode())
             await send_instr(dut, InstructionADDI(x1, x1, (write_val & 0xfff) - (0x1000 if write_val & 0x800 else 0)).encode())
-            await send_instr(dut, InstructionSW(sp, x1, write_addr).encode())
+            await send_instr(dut, InstructionSW(sp, x1, write_addr-0x800).encode())
 
             read_len = write_len
             read_addr = write_addr
@@ -528,14 +542,14 @@ async def test_bio_core_memory(dut):
             RAM[write_addr + 2] = (write_val >> 16) & 0xff
             RAM[write_addr + 3] = (write_val >> 24) & 0xff
 
-            await send_instr(dut, InstructionLW(x1, sp, read_addr).encode())
+            await send_instr(dut, InstructionLW(x1, sp, read_addr-0x800).encode())
             assert await read_reg(dut, x1) == read_val
 
         for i in range(300):
             if random.randint(0, 1) == 0:
                 read_len = 2
                 read_addr = random.randint(0,RAM_SIZE - (1 << read_len)) & mask[read_len]
-                await send_instr(dut, InstructionLW(x1, sp, read_addr).encode())
+                await send_instr(dut, InstructionLW(x1, sp, read_addr-0x800).encode())
                 read_val = await read_reg(dut, x1)
                 assert (read_val & 0xFF) == RAM[read_addr]
                 assert ((read_val >> 8) & 0xFF) == RAM[read_addr+1]
@@ -547,7 +561,7 @@ async def test_bio_core_memory(dut):
                 write_val = random.randint(0,0xffffffff)
                 await send_instr(dut, InstructionLUI(x1, (write_val >> 12) + ((write_val >> 11) & 1)).encode())
                 await send_instr(dut, InstructionADDI(x1, x1, (write_val & 0xfff) - (0x1000 if write_val & 0x800 else 0)).encode())
-                await send_instr(dut, InstructionSW(sp, x1, write_addr).encode())
+                await send_instr(dut, InstructionSW(sp, x1, write_addr-0x800).encode())
 
                 RAM[write_addr] = write_val & 0xff
                 RAM[write_addr + 1] = (write_val >> 8) & 0xff

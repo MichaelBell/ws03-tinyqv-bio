@@ -99,7 +99,7 @@ module tinyQV_top #(
     wire debug_uart_tx_start = write_n != 2'b11 && connect_peripheral == PERI_DEBUG_UART;    
 
     // Time
-    reg [6:2] time_limit;
+    reg [6:0] time_limit;
     wire time_pulse;
 
     // Peripherals interface
@@ -305,7 +305,7 @@ module tinyQV_top #(
             PERI_LED:         data_from_read = {31'h0, led};
             PERI_ID:          data_from_read = "WS03";
             PERI_DEBUG_UART_STATUS: data_from_read = {31'h0, debug_uart_tx_busy};
-            PERI_TIME_LIMIT:  data_from_read = {25'h0, time_limit, 2'b11};
+            PERI_TIME_LIMIT:  data_from_read = {25'h0, time_limit};
             PERI_BIO_SEL:     data_from_read = bio_sel;
             PERI_BIO:         data_from_read = bio_data_out;
             PERI_USER:        data_from_read = peri_data_out;
@@ -327,9 +327,9 @@ module tinyQV_top #(
 
     always @(posedge clk) begin
         if (!rst_reg_n) begin
-            time_limit <= (CLOCK_KHZ / 4000 - 1);
+            time_limit <= (CLOCK_KHZ / 1000 - 1);
         end else if (write_n != 2'b11) begin
-            if (connect_peripheral == PERI_TIME_LIMIT) time_limit <= data_to_write[6:2];
+            if (connect_peripheral == PERI_TIME_LIMIT) time_limit <= data_to_write[6:0];
         end
     end
 
@@ -343,7 +343,7 @@ module tinyQV_top #(
             else time_count <= time_count + 1;
         end
     end
-    assign time_pulse = time_count == {time_limit, 2'b11};
+    assign time_pulse = time_count == time_limit;
 
     always @(posedge clk) begin
         if (!rst_reg_n) begin
