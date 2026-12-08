@@ -12,6 +12,8 @@ from tqv import TinyQV
 PERIPHERAL_NUM = 7
 DATA_REG = 0x00
 STATUS_REG = 0x04
+PRODUCT_ID_REG = 0x10
+DEFAULT_PRODUCT_ID = 0x0003
 TX_BUSY = 1 << 0
 RX_READY = 1 << 1
 CONFIGURED = 1 << 2
@@ -184,15 +186,24 @@ class UsbHost:
 
 @cocotb.test()
 async def test_power_on(dut):
-    """Check the reset state before the device attaches to the host."""
+    """Check the reset state and product ID register before USB attachment."""
     tqv = TinyQV(dut, PERIPHERAL_NUM)
     host = UsbHost(dut)
     await tqv.reset(gpio_outputs=0)
     assert await tqv.read_reg(STATUS_REG) == 0
+    assert await tqv.read_word_reg(PRODUCT_ID_REG) == DEFAULT_PRODUCT_ID
     assert not await tqv.is_interrupt_asserted()
     assert int(dut.usb_bus.value) == SE0
     await host.token(IN, 0, CTRL_ENDPOINT)
     await host.expect_no_response()
+
+    await tqv.write_word_reg(PRODUCT_ID_REG, 0x12345156)
+    assert await tqv.read_word_reg(PRODUCT_ID_REG) == 0x5156
+    await tqv.write_reg(PRODUCT_ID_REG, 0xFF)
+    assert await tqv.read_word_reg(PRODUCT_ID_REG) == 0x5156
+
+    await tqv.reset(gpio_outputs=0)
+    assert await tqv.read_word_reg(PRODUCT_ID_REG) == DEFAULT_PRODUCT_ID
 
 
 @cocotb.test()
@@ -201,14 +212,24 @@ async def test_enumeration_and_bulk_transfer(dut):
     tqv = TinyQV(dut, PERIPHERAL_NUM)
     host = UsbHost(dut)
     await tqv.reset(gpio_outputs=0)
+
+    # Firmware sets the product ID once at boot, before the host resets the bus.
+    product_id = 0x5156  # "QV"
+    await tqv.write_hword_reg(PRODUCT_ID_REG, product_id)
+    assert await tqv.read_word_reg(PRODUCT_ID_REG) == product_id
     await host.wait_for_attach()
     await host.reset_bus()
+    assert await tqv.read_word_reg(PRODUCT_ID_REG) == product_id
 
     # Withhold the ACK from the first transmission of each packet, including
     # the final short packet. After the retry is acknowledged, the transfer advances.
-    device = await host.get_descriptor(0, 1, 18, retry_packets=True)
-    assert device[:8] == bytes([18, 1, 0, 2, 2, 0, 0, MAX_PACKET_SIZE])
-    assert device[17] == 1  # bNumConfigurations
+    expected_device = bytes([
+        18, 1, 0, 2, 2, 0, 0, MAX_PACKET_SIZE,
+        0x09, 0x12, *product_id.to_bytes(2, "little"),  # idVendor and idProduct
+        0, 1, 0, 0, 0, 1,  # bcdDevice, string indices, bNumConfigurations
+    ])
+    device = await host.get_descriptor(0, 1, len(expected_device), retry_packets=True)
+    assert device == expected_device
 
     await host.control_write(0, SET_ADDRESS, DEVICE_ADDRESS)
 
@@ -267,6 +288,8 @@ async def test_enumeration_and_bulk_transfer(dut):
     await host.reset_bus()
     assert not await tqv.read_reg(STATUS_REG) & RX_READY, "USB reset left RX_READY set"
     assert not await tqv.is_interrupt_asserted()
+    assert await tqv.read_word_reg(PRODUCT_ID_REG) == product_id
+    assert await host.get_descriptor(0, 1, len(expected_device)) == expected_device
 
     await host.control_write(0, SET_ADDRESS, DEVICE_ADDRESS)
     await host.control_write(DEVICE_ADDRESS, SET_CONFIGURATION, 1)

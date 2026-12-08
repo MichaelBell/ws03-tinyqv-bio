@@ -7,13 +7,14 @@
 
 module usb_cdc
   #(parameter VENDORID = 16'h0000,
-    parameter PRODUCTID = 16'h0000,
+    //parameter PRODUCTID = 16'h0000,
     parameter IN_BULK_MAXPACKETSIZE = 'd8,
     parameter OUT_BULK_MAXPACKETSIZE = 'd8,
     parameter BIT_SAMPLES = 'd4,
     parameter USE_APP_CLK = 0,
     parameter APP_CLK_RATIO = 'd4)
    (
+    input [15:0] product_id_i,
     input         clk_i,
     // clk_i clock shall have a frequency of 12MHz*BIT_SAMPLES
     input         rstn_i,
@@ -135,13 +136,14 @@ module usb_cdc
           .out_toggle_reset_i(out_toggle_reset));
 
    ctrl_endp #(.VENDORID(VENDORID),
-               .PRODUCTID(PRODUCTID),
+               //.PRODUCTID(PRODUCTID),
                .CTRL_MAXPACKETSIZE(CTRL_MAXPACKETSIZE),
                .IN_BULK_MAXPACKETSIZE(IN_BULK_MAXPACKETSIZE),
                .OUT_BULK_MAXPACKETSIZE(OUT_BULK_MAXPACKETSIZE),
                .ENDP_BULK(ENDP_BULK),
                .ENDP_INT(ENDP_INT))
-   u_ctrl_endp (.configured_o(configured_o),
+   u_ctrl_endp (.product_id_i(product_id_i),
+                .configured_o(configured_o),
                 .usb_en_o(usb_en),
                 .addr_o(addr),
                 .in_data_o(ctrl_in_data),

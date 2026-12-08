@@ -25,13 +25,14 @@
 
 module ctrl_endp
   #(parameter VENDORID = 16'h0000,
-    parameter PRODUCTID = 16'h0000,
+    //parameter PRODUCTID = 16'h0000,
     parameter CTRL_MAXPACKETSIZE = 'd8,
     parameter IN_BULK_MAXPACKETSIZE = 'd8,
     parameter OUT_BULK_MAXPACKETSIZE = 'd8,
     parameter ENDP_BULK = 4'd1,
     parameter ENDP_INT = 4'd2)
    (
+    input [15:0] product_id_i,
     // ---- to/from USB_CDC module ---------------------------------
     input        clk_i,
     // clk_i clock shall have a frequency of 12MHz*BIT_SAMPLES.
@@ -104,14 +105,14 @@ module ctrl_endp
    endfunction
 
    // Device Descriptor (in reverse order)
-   localparam [8*'h12-1:0] DEV_DESCR = {8'h01, // bNumConfigurations
+   wire [8*'h12-1:0] DEV_DESCR = {8'h01, // bNumConfigurations
                                         8'h00, // iSerialNumber (no string)
                                         8'h00, // iProduct (no string)
                                         8'h00, // iManufacturer (no string)
                                         8'h01, // bcdDevice[1] (1.00)
                                         8'h00, // bcdDevice[0]
-                                        PRODUCTID[15:8], // idProduct[1]
-                                        PRODUCTID[7:0], // idProduct[0]
+                                        product_id_i[15:8], // idProduct[1]
+                                        product_id_i[7:0], // idProduct[0]
                                         VENDORID[15:8], // idVendor[1]
                                         VENDORID[7:0], // idVendor[0]
                                         CTRL_MAXPACKETSIZE[7:0], // bMaxPacketSize0
