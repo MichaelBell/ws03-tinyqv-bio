@@ -46,6 +46,8 @@ module tqvp_usb_cdc #(
     reg uart_rx_buffered;
     reg [7:0] uart_rx_buf_data;
 
+    reg [15:0] product_id_reg;
+
     always @(posedge clk) begin
         if (!rst_n || usb_reset) begin
             uart_rx_buffered <= 0;
@@ -61,22 +63,34 @@ module tqvp_usb_cdc #(
         end
     end
 
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            product_id_reg <= 16'h0003;
+        end else if (address == 6'h10 && (data_write_n[0] ^ data_write_n[1])) begin
+            product_id_reg <= data_in[15:0];
+        end
+    end
+
     // Interrupt on byte available
     assign user_interrupt = uart_rx_buffered;
     assign data_out = address == 6'h0 ? {24'd0, uart_rx_buf_data} :
-                      address == 6'h4 ? {29'd0, configured, uart_rx_buffered, ~usb_in_ready} : 32'd0;
+                      address == 6'h4 ? {29'd0, configured, uart_rx_buffered, ~usb_in_ready} :
+                      address == 6'h10 ? {16'd0, product_id_reg} :
+                      32'd0;
     assign data_ready = 1;    
 
   /* USB Serial */
   usb_cdc #(
-      .VENDORID              (16'h0000), // TODO: Get a PID
-      .PRODUCTID             (16'h0000),             // https://pid.codes/1209/5454/
+      .VENDORID              (16'h1209), // TODO: Get a PID
+      //.PRODUCTID             (16'h0003),
       .IN_BULK_MAXPACKETSIZE ('d8),
       .OUT_BULK_MAXPACKETSIZE('d8),
       .BIT_SAMPLES           (BIT_SAMPLES),
       .USE_APP_CLK           (0),
       .APP_CLK_RATIO         (BIT_SAMPLES * 12 / 2)  // BIT_SAMPLES * 12MHz / 2MHz
   ) u_usb_cdc (
+      .product_id_i(product_id_reg),
+
       .frame_o(),
       .configured_o(configured),
       .usb_reset_o(usb_reset),
