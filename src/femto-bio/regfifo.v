@@ -85,7 +85,7 @@ assign rdata = syncfifo_dout;
 assign re_1 = re;
 assign readable = readable_1;
 assign level = level1;
-assign syncfifo_re = (syncfifo_readable & ((~readable_1) | re_1));
+assign syncfifo_re = ~aclk_rst & syncfifo_readable & (~readable_1 | re_1);
 assign level1 = (level0 + {3'b000, readable_1});
 always @(*) begin
     wrport_adr = 3'd0;
