@@ -25,6 +25,7 @@ if { $::env(CLOCK_PORT) == $::env(CLOCK_NET) } {
 
 puts "\[INFO] Using clock $clock_port…"
 create_clock {*}$port_args -name $clock_port -period $::env(CLOCK_PERIOD)
+set_clock_uncertainty -hold 1.5 $clock_port
 
 set input_delay_value [expr $::env(CLOCK_PERIOD) * $::env(IO_DELAY_CONSTRAINT) / 100]
 set output_delay_value [expr $::env(CLOCK_PERIOD) * $::env(IO_DELAY_CONSTRAINT) / 100]
